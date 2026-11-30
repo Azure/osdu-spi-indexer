@@ -40,7 +40,7 @@
              Elasticsearch client and other third-party libraries. Both BOMs are imported ahead of
              spring-boot-dependencies so the patched releases win. -->
         <jackson2.version>2.21.8</jackson2.version>
-        <jackson3.version>3.1.8</jackson3.version>
+        <jackson3.version>3.1.9</jackson3.version>
         <!-- CVE-2025-67030: plexus-utils Directory Traversal; need >= 4.0.3 -->
         <plexus-utils.version>4.0.3</plexus-utils.version>
         <elasticsearch.version>8.19.24</elasticsearch.version>
