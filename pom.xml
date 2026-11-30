@@ -39,7 +39,7 @@
         <!-- Jackson 3 is Spring Boot 4's (and os-core-common's) JSON library; Jackson 2 stays for the
              Elasticsearch client and other third-party libraries. Both BOMs are imported ahead of
              spring-boot-dependencies so the patched releases win. -->
-        <jackson2.version>2.21.8</jackson2.version>
+        <jackson2.version>2.21.9</jackson2.version>
         <jackson3.version>3.1.8</jackson3.version>
         <!-- CVE-2025-67030: plexus-utils Directory Traversal; need >= 4.0.3 -->
         <plexus-utils.version>4.0.3</plexus-utils.version>
