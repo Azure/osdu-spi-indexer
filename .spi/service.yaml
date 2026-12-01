@@ -8,8 +8,7 @@ tests:
   acceptance:
     type: maven
     path: indexer-acceptance-test
-    # The Azure provider ships featureFlag.xCollaboration off, so the collaboration runner cannot pass.
-    mavenArguments: [test, "-Dtest=!RunCollaborationTest"]
+    mavenArguments: [test]
     timeoutMinutes: 45
     forwards: [elasticsearch]
     bindings:
