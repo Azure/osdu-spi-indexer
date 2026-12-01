@@ -9,6 +9,9 @@
 
 Indexer keeps the search index in step with Storage: it turns each record change into an Elasticsearch document shaped by the record's schema, and rebuilds the index for a kind on request.
 
+> [!NOTE]
+> Version 2.0.0 aligns version numbers across the OSDU SPI service repositories. The major bump does not by itself mark a breaking change.
+
 ## At a glance
 
 | | |
