@@ -124,75 +124,74 @@ public class IndicesServiceImpl implements IndicesService {
 
         // New indexes are always created with alias architecture
         String physicalIndexName = aliasUtil.getPhysicalIndexNameForCreation(index);
-        boolean physicalIndexReady = false;
 
         // Step 1: Ensure physical index exists
+        if (!ensurePhysicalIndex(client, physicalIndexName, settings, mapping)) {
+            return false;
+        }
+
+        // Step 2: Create alias (single code path for all scenarios)
+        boolean aliasCreated = aliasUtil.createAlias(client, index, physicalIndexName);
+        if (!aliasCreated) {
+            log.error(String.format("Alias %s creation failed for physical index %s. " +
+                "Index will not be accessible via expected name",
+                index, physicalIndexName));
+            return false;
+        }
+
+        this.indexCache.put(index, true);
+        String kind = elasticIndexNameResolver.getKindFromIndexName(index);
+        boolean kindAliasCreated = indexAliasService.createIndexAlias(client, kind);
+        if (!kindAliasCreated && elasticIndexNameResolver.isIndexAliasSupported(kind)
+            && !client.indices().exists(ExistsRequest.of(builder -> builder.index(index))).value()) {
+            // a concurrent delete mid-setup would leave the cache entry above pointing at a dead index
+            this.invalidateCache(index);
+            this.log.warning(String.format("index %s was deleted while its setup was still in flight", index));
+            return false;
+        }
+        return true;
+    }
+
+    private boolean ensurePhysicalIndex(ElasticsearchClient client, String physicalIndexName, IndexSettings settings, Map<String, Object> mapping) throws IOException {
         try {
-            if (!isIndexExist(client, physicalIndexName)) {
-                long startTime = System.currentTimeMillis();
-                CreateIndexRequest.Builder createIndexBuilder = new Builder();
-                createIndexBuilder.index(physicalIndexName);
-                createIndexBuilder.settings(settings != null ? settings : getDefaultIndexSettings());
-
-                if (mapping != null) {
-                    Map<String, Map<String, Object>> mappings = Map.of("mappings", mapping);
-                    String mappingJson = objectMapper.writeValueAsString(mappings);
-                    createIndexBuilder.withJson(new ByteArrayInputStream(mappingJson.getBytes()));
-                }
-                createIndexBuilder.timeout(REQUEST_TIMEOUT);
-                CreateIndexResponse createIndexResponse = client.indices().create(createIndexBuilder.build());
-
-                // Use acknowledged() alone to determine readiness for alias creation.
-                // shardsAcknowledged can be false when shards haven't fully allocated yet,
-                // but the index exists and alias creation will succeed. On master (no aliases),
-                // this was harmless because the physical index name IS the logical name.
-                // With aliases, we must create the alias even when shards are still allocating,
-                // otherwise the logical name won't resolve and searches will get index_not_found.
-                physicalIndexReady = createIndexResponse.acknowledged();
-                long stopTime = System.currentTimeMillis();
-                log.info(String.format("Time taken to create new physical index %s : %d milliseconds, acknowledged=%s, shardsAcknowledged=%s",
-                    physicalIndexName, stopTime - startTime,
-                    createIndexResponse.acknowledged(), createIndexResponse.shardsAcknowledged()));
-                log.info(String.format("Created Index %s with mapping %s", physicalIndexName, mapping));
-            } else {
+            if (isIndexExist(client, physicalIndexName)) {
                 log.info(String.format("Physical index %s already exists from previous attempt", physicalIndexName));
-                physicalIndexReady = true;
+                return true;
             }
+            long startTime = System.currentTimeMillis();
+            CreateIndexRequest.Builder createIndexBuilder = new Builder();
+            createIndexBuilder.index(physicalIndexName);
+            createIndexBuilder.settings(settings != null ? settings : getDefaultIndexSettings());
+
+            if (mapping != null) {
+                Map<String, Map<String, Object>> mappings = Map.of("mappings", mapping);
+                String mappingJson = objectMapper.writeValueAsString(mappings);
+                createIndexBuilder.withJson(new ByteArrayInputStream(mappingJson.getBytes()));
+            }
+            createIndexBuilder.timeout(REQUEST_TIMEOUT);
+            CreateIndexResponse createIndexResponse = client.indices().create(createIndexBuilder.build());
+
+            // Use acknowledged() alone to determine readiness for alias creation.
+            // shardsAcknowledged can be false when shards haven't fully allocated yet,
+            // but the index exists and alias creation will succeed. On master (no aliases),
+            // this was harmless because the physical index name IS the logical name.
+            // With aliases, we must create the alias even when shards are still allocating,
+            // otherwise the logical name won't resolve and searches will get index_not_found.
+            long stopTime = System.currentTimeMillis();
+            log.info(String.format("Time taken to create new physical index %s : %d milliseconds, acknowledged=%s, shardsAcknowledged=%s",
+                physicalIndexName, stopTime - startTime,
+                createIndexResponse.acknowledged(), createIndexResponse.shardsAcknowledged()));
+            log.info(String.format("Created Index %s with mapping %s", physicalIndexName, mapping));
+            return createIndexResponse.acknowledged();
         } catch (ElasticsearchException e) {
             if (e.status() == HttpStatus.SC_BAD_REQUEST && e.getMessage().contains("resource_already_exists_exception")) {
                 // Physical index was created by concurrent request (race condition) - proceed to alias creation
                 log.info(String.format("Physical index %s created by concurrent request, proceeding with alias creation", physicalIndexName));
-                physicalIndexReady = true;
-            } else {
-                log.error(e.getMessage(), e);
-                throw e;
+                return true;
             }
+            log.error(e.getMessage(), e);
+            throw e;
         }
-
-        // Step 2: Create alias (single code path for all scenarios)
-        if (physicalIndexReady) {
-            boolean aliasCreated = aliasUtil.createAlias(client, index, physicalIndexName);
-            if (!aliasCreated) {
-                log.error(String.format("Alias %s creation failed for physical index %s. " +
-                    "Index will not be accessible via expected name",
-                    index, physicalIndexName));
-                return false;
-            }
-
-            this.indexCache.put(index, true);
-            String kind = elasticIndexNameResolver.getKindFromIndexName(index);
-            boolean kindAliasCreated = indexAliasService.createIndexAlias(client, kind);
-            if (!kindAliasCreated && elasticIndexNameResolver.isIndexAliasSupported(kind)
-                && !client.indices().exists(ExistsRequest.of(builder -> builder.index(index))).value()) {
-                // a concurrent delete mid-setup would leave the cache entry above pointing at a dead index
-                this.invalidateCache(index);
-                this.log.warning(String.format("index %s was deleted while its setup was still in flight", index));
-                return false;
-            }
-            return true;
-        }
-
-        return false;
     }
 
     /**
