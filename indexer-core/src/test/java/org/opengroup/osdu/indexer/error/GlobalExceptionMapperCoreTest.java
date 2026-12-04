@@ -205,8 +205,9 @@ public class GlobalExceptionMapperCoreTest {
     }
 
     @Test
-    public void should_returnBadRequest_when_methodArgumentNotValid() {
-        MethodParameter parameter = mock(MethodParameter.class);
+    public void should_returnBadRequest_when_methodArgumentNotValid() throws Exception {
+        MethodParameter parameter = new MethodParameter(
+                GlobalExceptionMapperCoreTest.class.getDeclaredMethod("should_returnBadRequest_when_methodArgumentNotValid"), -1);
 
         BeanPropertyBindingResult withMessage = new BeanPropertyBindingResult(new Object(), "req");
         withMessage.addError(new ObjectError("req", "field must not be blank"));
