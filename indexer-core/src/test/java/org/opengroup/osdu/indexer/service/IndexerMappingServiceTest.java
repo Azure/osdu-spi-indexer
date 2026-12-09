@@ -16,6 +16,7 @@ package org.opengroup.osdu.indexer.service;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
@@ -41,12 +42,15 @@ import co.elastic.clients.elasticsearch.indices.GetMappingResponse;
 import co.elastic.clients.elasticsearch.indices.PutMappingRequest;
 import co.elastic.clients.elasticsearch.indices.PutMappingResponse;
 import co.elastic.clients.elasticsearch.indices.get_mapping.IndexMappingRecord;
+import co.elastic.clients.json.JsonpUtils;
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import org.apache.http.HttpStatus;
 import org.apache.http.StatusLine;
 import org.elasticsearch.client.Response;
@@ -54,6 +58,7 @@ import org.elasticsearch.client.RestClient;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -311,6 +316,35 @@ public class IndexerMappingServiceTest {
         verify(this.indexCache, times(1)).get(cacheKey);
         verify(this.indexCache, times(1)).put(cacheKey, true);
         verify(this.indicesClient, times(1)).putMapping(any(PutMappingRequest.class));
+    }
+
+    @Test
+    public void should_addMissingMetaAttributesWithKindValues_givenIndexCreatedWithoutThem() throws Exception {
+        // an index created by an older version only knows about "id"; every other meta attribute is missing
+        doReturn("{\"properties\":{\"id\":{\"type\":\"keyword\"}}}").when(this.sut).getIndexMapping(elasticsearchClient, index);
+
+        PutMappingResponse mappingResponse = mock(PutMappingResponse.class);
+        doReturn(true).when(mappingResponse).acknowledged();
+        doReturn(mappingResponse).when(this.indicesClient).putMapping(any(PutMappingRequest.class));
+
+        this.sut.syncMetaAttributeIndexMappingIfRequired(elasticsearchClient, indexSchema);
+
+        ArgumentCaptor<PutMappingRequest> captor = ArgumentCaptor.forClass(PutMappingRequest.class);
+        verify(this.indicesClient, times(1)).putMapping(captor.capture());
+        PutMappingRequest request = captor.getValue();
+        assertEquals(index, request.index().get(0));
+
+        Set<String> expectedMissing = new HashSet<>(TypeMapper.getMetaAttributesKeys());
+        expectedMissing.remove(RecordMetaAttribute.ID.getValue());
+        expectedMissing.remove(XcollaborationHolder.X_COLLABORATION);
+        // only the missing attributes are added; the existing "id" mapping is not resent
+        assertEquals(expectedMissing, request.properties().keySet());
+
+        // authority and source are constant keywords holding the values taken from the kind (tenant:test:test:1.0.0)
+        String sent = JsonpUtils.toString(request);
+        assertTrue(sent, sent.contains("\"value\":\"tenant\""));
+        assertTrue(sent, sent.contains("\"value\":\"test\""));
+        verify(this.indexCache).put(String.format("metaAttributeMappingSynced-%s", index), true);
     }
 
     @Test

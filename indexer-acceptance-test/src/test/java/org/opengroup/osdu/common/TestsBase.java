@@ -20,7 +20,6 @@ import io.cucumber.java.Scenario;
 import lombok.extern.slf4j.Slf4j;
 import org.opengroup.osdu.core.common.model.legal.Legal;
 import org.opengroup.osdu.core.test.auth.UserType;
-import org.opengroup.osdu.core.test.client.ElasticClient;
 import org.opengroup.osdu.core.test.client.IndexerClient;
 import org.opengroup.osdu.core.test.client.LegalTagsClient;
 import org.opengroup.osdu.core.test.client.RetryConfiguration;
@@ -36,7 +35,6 @@ import org.opengroup.osdu.core.test.config.TestInitializer;
 import org.opengroup.osdu.core.test.service.ServiceType;
 import org.opengroup.osdu.models.TestIndex;
 import org.opengroup.osdu.core.test.config.EnvLoader;
-import org.opengroup.osdu.util.Config;
 
 import java.util.HashMap;
 import java.util.List;
@@ -51,8 +49,8 @@ import java.util.Set;
  * so they are created once per JVM and their tracked resources accumulate across scenarios until
  * {@link #tearDownTrackedClients()} is called.
  *
- * <p>The {@link ElasticClient} is created directly with connection parameters from {@link Config}
- * and is closed in {@link #tearDown()} once all test work is complete.
+ * The tests never access Elasticsearch. Index content is observed through {@link SearchClient},
+ * and indices are deleted and rebuilt through {@link IndexerClient}.
  */
 @Slf4j
 public abstract class TestsBase {
@@ -102,19 +100,6 @@ public abstract class TestsBase {
     /** Typed client for the Schema v1 API (schema creation). */
     protected static final SchemaClient schemaClient =
         new SchemaClient(stringHttpClient, DEFAULT_USER);
-
-    /**
-     * Shared Elasticsearch client created once per JVM with connection parameters from
-     * {@link Config}. {@link ElasticClient} is {@link AutoCloseable}; call {@link #tearDown()}
-     * (or its override in subclasses) to release the underlying connection pool.
-     */
-    protected static final ElasticClient elasticClient = new ElasticClient(
-        Config.getElastic8UserName(),
-        Config.getElastic8Password(),
-        Config.getElastic8Host(),
-        Config.getElastic8Port(),
-        Config.isElastic8SslEnabled(),
-        Config.isSecurityHttpsCertificateTrust());
 
     protected Scenario scenario;
     protected final Map<String, String> tenantMap = new HashMap<>();
@@ -176,12 +161,11 @@ public abstract class TestsBase {
     }
 
     protected TestIndex getTextIndex() {
-        return new TestIndex(elasticClient, indexerClient, schemaClient, storageClient);
+        return new TestIndex(indexerClient, schemaClient, storageClient);
     }
 
     public void tearDown() {
         tearDownTrackedClients();
-        elasticClient.close();
     }
 
     public String generateActualName(String rawName, String timeStamp) {

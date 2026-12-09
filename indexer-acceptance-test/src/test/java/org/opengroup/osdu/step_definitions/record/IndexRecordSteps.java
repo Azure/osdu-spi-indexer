@@ -59,11 +59,6 @@ public class IndexRecordSteps extends SchemaServiceRecordSteps {
         super.i_ingest_records_with_the_for_a_given(record, dataGroup, kind);
     }
 
-    @When("^I create index with \"(.*?)\" for a given \"(.*?)\" and \"(.*?)\"$")
-    public void i_create_index_with_mapping_file_for_a_given_kind(String mappingFile, String index, String kind) throws Throwable {
-        super.i_create_index_with_mapping_file_for_a_given_kind(mappingFile, index, kind);
-    }
-
     @Then("^I should get the (\\d+) documents for the \"([^\"]*)\" in the Elastic Search$")
     public void i_should_get_the_documents_for_the_in_the_Elastic_Search(int expectedCount, String index) throws Throwable {
         super.i_should_get_the_documents_for_the_in_the_Elastic_Search(expectedCount, index);
@@ -72,16 +67,6 @@ public class IndexRecordSteps extends SchemaServiceRecordSteps {
     @Then("^I should not get any documents for the \"([^\"]*)\" in the Elastic Search$")
     public void i_should_not_get_any_documents_for_the_index_in_the_Elastic_Search(String index) throws Throwable {
         super.i_should_not_get_any_documents_for_the_index_in_the_Elastic_Search(index);
-    }
-
-    @Then("^I should get the elastic (.*) for the \"([^\"]*)\" and \"([^\"]*)\" in the Elastic Search$")
-    public void i_should_get_the_elastic_for_the_tenant_testindex_timestamp_well_in_the_Elastic_Search(String expectedMapping, String kind, String index)
-        throws Throwable {
-        // Strip surrounding quotes if present (feature file may or may not quote the mapping JSON)
-        if (expectedMapping.startsWith("\"") && expectedMapping.endsWith("\"")) {
-            expectedMapping = expectedMapping.substring(1, expectedMapping.length() - 1);
-        }
-        super.i_should_get_the_elastic_for_the_tenant_testindex_timestamp_well_in_the_Elastic_Search(expectedMapping, kind, index);
     }
 
     @Then("^I can validate indexed meta attributes for the \"([^\"]*)\" and given \"([^\"]*)\"$")
@@ -172,7 +157,7 @@ public class IndexRecordSteps extends SchemaServiceRecordSteps {
         super.i_should_get_the_documents_with_xcollab_value_included_for_the_in_the_Elastic_Search(expectedNumber, xcollab, index);
     }
 
-    // ============ ALIAS-SPECIFIC STEP DEFINITIONS ============
+    // ============ INDEX LIFECYCLE STEP DEFINITIONS ============
 
     @Given("^I have ingested records with the \"([^\"]*)\" with \"([^\"]*)\" for a given \"([^\"]*)\"$")
     public void iHaveIngestedRecordsWithTheWithForAGiven(String recordFile, String acl, String kind) {
@@ -184,53 +169,10 @@ public class IndexRecordSteps extends SchemaServiceRecordSteps {
         super.the_schema_is_updated_with_the_following_kind(dataTable);
     }
 
-    @io.cucumber.java.en.And("^I verify in Elasticsearch that alias \"([^\"]*)\" exists and points to physical index \"([^\"]*)\"$")
-    public void verifyAliasExistsAndPointsToPhysicalIndex(String aliasName, String physicalIndexName) throws InterruptedException {
-        super.i_verify_alias_exists_and_points_to_physical_index(aliasName, physicalIndexName);
-    }
-
     @When("^I delete the index using indexer service endpoint for kind \"([^\"]*)\"$")
     public void deleteIndexViaServiceEndpoint(String kind) {
         super.i_delete_index_via_service_endpoint(kind);
     }
-
-    @io.cucumber.java.en.And("^I verify in Elasticsearch that physical index \"([^\"]*)\" exists$")
-    public void verifyPhysicalIndexExists(String physicalIndexName) throws InterruptedException {
-        super.i_verify_physical_index_exists(physicalIndexName);
-    }
-
-    @Given("^I manually create a physical index \"([^\"]*)\" in Elasticsearch$")
-    public void createPhysicalIndex(String indexName) {
-        super.i_create_physical_index(indexName);
-    }
-
-    @Then("^I verify in Elasticsearch that physical index \"([^\"]*)\" does not exist$")
-    public void verifyPhysicalIndexDoesNotExist(String physicalIndexName) throws InterruptedException {
-        super.i_verify_physical_index_does_not_exist(physicalIndexName);
-    }
-
-    @io.cucumber.java.en.And("^I verify in Elasticsearch that alias \"([^\"]*)\" does not exist$")
-    public void verifyAliasDoesNotExist(String aliasName) throws InterruptedException {
-        super.i_verify_alias_does_not_exist(aliasName);
-    }
-
-    // ============ SCHEMA MERGE STEP DEFINITIONS ============
-
-    @Then("^I verify the mapping is merged in physical index \"([^\"]*)\"$")
-    public void verifyMappingMergedInPhysicalIndex(String physicalIndexName) throws Exception {
-        super.i_verify_mapping_merged_in_physical_index(physicalIndexName);
-    }
-
-    @Then("I verify fields {string} are present in the mapping for physical index {string}")
-    public void verifyNewFieldsPresentInMapping(String newFields, String physicalIndexName) throws Exception {
-        super.i_verify_fields_present_in_mapping(newFields, physicalIndexName);
-    }
-
-    @Given("^I manually create a physical index \"([^\"]*)\" in Elasticsearch with initial mapping$")
-    public void createPhysicalIndexWithInitialMapping(String indexName) throws Exception {
-        super.i_create_physical_index_with_initial_mapping(indexName);
-    }
-
 
     // ============ REINDEX V1 STEP DEFINITIONS ============
 
@@ -239,7 +181,7 @@ public class IndexRecordSteps extends SchemaServiceRecordSteps {
         super.i_trigger_reindex_for_kind_with_cursor(kind, cursor);
     }
 
-    @When("^I prepare missing documents before reindex for \"([^\"]*)\"$")
+    @When("^I delete the index for \"([^\"]*)\" and keep the records in Storage$")
     public void iPrepareMissingDocumentsBeforeReindex(String index) throws Throwable {
         super.i_prepare_missing_documents_before_reindex(index);
     }
@@ -262,6 +204,11 @@ public class IndexRecordSteps extends SchemaServiceRecordSteps {
     @Then("^I should verify reindexed documents are present in the \"([^\"]*)\" in Elastic Search$")
     public void iShouldVerifyReindexedDocumentsArePresentInTheInElasticSearch(String index) throws Throwable {
         super.i_should_verify_reindexed_documents_in_index(index);
+    }
+
+    @Then("^I should be able to search (\\d+) record with index \"([^\"]*)\" by numeric field \"([^\"]*)\" in range ([^\\s]+) to ([^\\s]+)$")
+    public void iShouldSearchByNumericRange(int expectedCount, String index, String field, double lower, double upper) {
+        super.i_should_be_able_to_search_record_with_index_by_numeric_range(expectedCount, index, field, lower, upper);
     }
 
     @Then("^I should get error response with status code (\\d+)$")
