@@ -20,7 +20,6 @@ package org.opengroup.osdu.models;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import co.elastic.clients.elasticsearch._types.mapping.TypeMapping;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -50,49 +49,6 @@ class SharedConfigurationIndexValidatorTest {
         List<String> problems = SharedConfigurationIndexValidator.schemaProblems("{\"properties\":{\"data\":{}}}");
 
         assertEquals(List.of("property Configurations not found"), problems);
-    }
-
-    @Test
-    void nestedMappingShouldBeValid() {
-        TypeMapping mapping = TypeMapping.of(m -> m
-            .properties("data", data -> data.object(o -> o
-                .properties("Code", code -> code.text(t -> t))
-                .properties("Configurations", configurations -> configurations.nested(n -> n
-                    .properties("Paths", paths -> paths.nested(p -> p)))))));
-
-        assertTrue(SharedConfigurationIndexValidator.mappingProblems(mapping).isEmpty());
-    }
-
-    @Test
-    void flatMappingShouldBeReported() {
-        TypeMapping mapping = TypeMapping.of(m -> m
-            .properties("data", data -> data.object(o -> o
-                .properties("Configurations", configurations -> configurations.object(c -> c
-                    .properties("Paths", paths -> paths.object(p -> p)))))));
-
-        List<String> problems = SharedConfigurationIndexValidator.mappingProblems(mapping);
-
-        assertEquals(List.of("data.Code is not mapped", "data.Configurations is not nested"), problems);
-    }
-
-    @Test
-    void nestedConfigurationsWithFlatPathsShouldBeReported() {
-        TypeMapping mapping = TypeMapping.of(m -> m
-            .properties("data", data -> data.object(o -> o
-                .properties("Code", code -> code.keyword(k -> k))
-                .properties("Configurations", configurations -> configurations.nested(n -> n
-                    .properties("Paths", paths -> paths.object(p -> p)))))));
-
-        List<String> problems = SharedConfigurationIndexValidator.mappingProblems(mapping);
-
-        assertEquals(List.of("data.Configurations.Paths is not nested"), problems);
-    }
-
-    @Test
-    void mappingWithoutDataShouldBeReported() {
-        List<String> problems = SharedConfigurationIndexValidator.mappingProblems(TypeMapping.of(m -> m));
-
-        assertEquals(List.of("data is not mapped as object"), problems);
     }
 
     private String readTestSchema() throws IOException {

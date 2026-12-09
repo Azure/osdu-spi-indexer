@@ -353,6 +353,65 @@ public class IndicesServiceTest {
         verify(indicesExistCache, atLeastOnce()).delete("metaAttributeMappingSynced-logical-index");
     }
 
+    @Test
+    public void create_legacyIndexWithoutAlias_isKeptAndNoPhysicalIndexOrAliasIsCreated() throws Exception {
+        String index = "legacy-index";
+        BooleanResponse existsResponse = mock(BooleanResponse.class);
+        when(existsResponse.value()).thenReturn(true);
+        when(indicesClient.exists(any(ExistsRequest.class))).thenReturn(existsResponse);
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+
+        assertTrue(sut.createIndex(restHighLevelClient, index, null, new HashMap<>()));
+
+        // isIndexExist checks the logical name directly via indices().exists(), which matches both
+        // a legacy non-aliased physical index and an existing alias without probing -r1 or alias APIs
+        ArgumentCaptor<ExistsRequest> existsCaptor = ArgumentCaptor.forClass(ExistsRequest.class);
+        verify(indicesClient, times(1)).exists(existsCaptor.capture());
+        assertEquals(List.of(index), existsCaptor.getValue().index());
+        verify(indicesExistCache).put(index, true);
+
+        // an index that predates the alias architecture must keep serving under its own name
+        verify(indicesClient, never()).create(any(CreateIndexRequest.class));
+        verify(aliasUtil, never()).createAlias(any(), anyString(), anyString());
+        verify(aliasUtil, never()).getPhysicalIndexNameForCreation(anyString());
+        verify(indexAliasService, never()).createIndexAlias(any(), any());
+    }
+
+    @Test
+    public void delete_alias_deletesOnlyTheBackingPhysicalIndex() throws Exception {
+        IndexState state = IndexState.of(builder -> builder.aliases("logical-index", alias -> alias));
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.get(any(GetIndexRequest.class))).thenReturn(
+            GetIndexResponse.of(builder -> builder.result("logical-index-r1", state)));
+        when(indicesClient.delete(any(DeleteIndexRequest.class))).thenReturn(
+            DeleteIndexResponse.of(builder -> builder.acknowledged(true)));
+
+        assertTrue(sut.deleteIndex(restHighLevelClient, "logical-index"));
+
+        ArgumentCaptor<DeleteIndexRequest> deleted = ArgumentCaptor.forClass(DeleteIndexRequest.class);
+        verify(indicesClient, times(1)).delete(deleted.capture());
+        // deleting through the alias name must remove the physical index it points to, nothing else
+        assertEquals(List.of("logical-index-r1"), deleted.getValue().index());
+    }
+
+    @Test
+    public void delete_legacyIndexWithoutAlias_deletesItByItsOwnNameAndInvalidatesCaches() throws Exception {
+        IndexState state = IndexState.of(builder -> builder);
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.get(any(GetIndexRequest.class))).thenReturn(
+            GetIndexResponse.of(builder -> builder.result("legacy-index", state)));
+        when(indicesClient.delete(any(DeleteIndexRequest.class))).thenReturn(
+            DeleteIndexResponse.of(builder -> builder.acknowledged(true)));
+
+        assertTrue(sut.deleteIndex(restHighLevelClient, "legacy-index"));
+
+        ArgumentCaptor<DeleteIndexRequest> deleted = ArgumentCaptor.forClass(DeleteIndexRequest.class);
+        verify(indicesClient, times(1)).delete(deleted.capture());
+        assertEquals(List.of("legacy-index"), deleted.getValue().index());
+        verify(indicesExistCache, atLeastOnce()).delete("legacy-index");
+        verify(indicesExistCache, atLeastOnce()).delete("metaAttributeMappingSynced-legacy-index");
+    }
+
     private void assertDeletionInvalidatesCaches(String requestedIndex) throws Exception {
         String physicalIndex = "logical-index-r1";
         IndexState state = IndexState.of(builder -> builder
