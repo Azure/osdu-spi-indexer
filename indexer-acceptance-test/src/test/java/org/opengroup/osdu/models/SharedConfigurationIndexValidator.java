@@ -17,9 +17,6 @@
 
 package org.opengroup.osdu.models;
 
-import co.elastic.clients.elasticsearch._types.mapping.Property;
-import co.elastic.clients.elasticsearch._types.mapping.TypeMapping;
-import co.elastic.clients.elasticsearch.indices.get_mapping.IndexMappingRecord;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -27,15 +24,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
-import org.opengroup.osdu.core.test.client.ElasticClient;
 import org.opengroup.osdu.core.test.client.HttpResponse;
-import org.opengroup.osdu.core.test.client.IndexerClient;
 import org.opengroup.osdu.core.test.client.SchemaClient;
 
 /**
  * The indexer finds augmenter configurations with nested queries on data.Configurations and
- * data.Configurations.Paths. If the shared configuration index lacks those nested mappings, every
- * lookup fails inside the indexer and no record gets augmented, so the scenarios would only time out.
+ * data.Configurations.Paths. Those queries only work if the schema of the shared configuration kind
+ * marks both properties as nested, so the schema is checked up front instead of letting the
+ * scenarios time out.
  */
 @Slf4j
 public class SharedConfigurationIndexValidator {
@@ -45,8 +41,7 @@ public class SharedConfigurationIndexValidator {
     private SharedConfigurationIndexValidator() {
     }
 
-    public static synchronized void ensureValid(String kind, String index, SchemaClient schemaClient,
-                                                ElasticClient elasticClient, IndexerClient indexerClient) {
+    public static synchronized void ensureValid(String kind, SchemaClient schemaClient) {
         if (validated) {
             return;
         }
@@ -61,18 +56,6 @@ public class SharedConfigurationIndexValidator {
             // createIfNotExist keeps an existing schema, so the test schema file was not applied
             throw new AssertionError(String.format(
                 "Schema of '%s' in the environment differs from the test schema: %s", kind, schemaProblems));
-        }
-
-        if (elasticClient.isIndexExist(index)) {
-            Map<String, IndexMappingRecord> mappings = elasticClient.getMapping(index);
-            List<String> mappingProblems = new ArrayList<>();
-            mappings.forEach((physicalIndex, mapping) ->
-                mappingProblems(mapping.mappings()).forEach(problem -> mappingProblems.add(physicalIndex + ": " + problem)));
-            if (!mappingProblems.isEmpty()) {
-                // The indexer recreates the index from the (valid) schema on the next ingest
-                log.warn("Deleting configuration index '{}' with invalid mapping: {}", index, mappingProblems);
-                indexerClient.deleteIndex(kind);
-            }
         }
 
         validated = true;
@@ -93,29 +76,6 @@ public class SharedConfigurationIndexValidator {
             problems.add("property Configurations.Paths not found");
         } else if (!isNestedHint(paths)) {
             problems.add("Configurations.Paths is not marked x-osdu-indexing nested");
-        }
-        return problems;
-    }
-
-    public static List<String> mappingProblems(TypeMapping mapping) {
-        List<String> problems = new ArrayList<>();
-        Property data = mapping == null ? null : mapping.properties().get("data");
-        if (data == null || !data.isObject()) {
-            problems.add("data is not mapped as object");
-            return problems;
-        }
-        Map<String, Property> dataProperties = data.object().properties();
-        if (!dataProperties.containsKey("Code")) {
-            problems.add("data.Code is not mapped");
-        }
-        Property configurations = dataProperties.get("Configurations");
-        if (configurations == null || !configurations.isNested()) {
-            problems.add("data.Configurations is not nested");
-            return problems;
-        }
-        Property paths = configurations.nested().properties().get("Paths");
-        if (paths == null || !paths.isNested()) {
-            problems.add("data.Configurations.Paths is not nested");
         }
         return problems;
     }
