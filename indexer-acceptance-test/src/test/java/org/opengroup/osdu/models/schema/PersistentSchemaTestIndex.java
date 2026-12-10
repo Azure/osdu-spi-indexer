@@ -25,7 +25,6 @@ import org.opengroup.osdu.core.test.client.StringHttpClient;
 import org.opengroup.osdu.core.test.client.model.schema.SchemaIdentity;
 import org.opengroup.osdu.core.test.client.model.schema.SchemaModel;
 import org.opengroup.osdu.core.test.util.TestFileUtil;
-import org.opengroup.osdu.core.test.client.ElasticClient;
 import org.opengroup.osdu.models.TestIndex;
 
 import java.io.IOException;
@@ -44,9 +43,9 @@ public class PersistentSchemaTestIndex extends TestIndex {
     private final SchemaServiceRecordSteps recordSteps;
     private SchemaModel schemaModel;
 
-    public PersistentSchemaTestIndex(ElasticClient elasticClient, IndexerClient indexerClient,
-                                     StringHttpClient client, SchemaServiceRecordSteps recordSteps) {
-        super(elasticClient, indexerClient);
+    public PersistentSchemaTestIndex(IndexerClient indexerClient, StringHttpClient client,
+                                     SchemaServiceRecordSteps recordSteps) {
+        super(indexerClient);
         this.schemaClient = new SchemaClient(client, UserType.PRIVILEGED_USER);
         this.recordSteps = recordSteps;
     }
