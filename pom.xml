@@ -60,6 +60,23 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Vulnerability-report remediation; bot-owned review required. -->
+            <dependency>
+                <groupId>org.apache.httpcomponents.core5</groupId>
+                <artifactId>httpcore5</artifactId>
+                <version>5.4.4</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.httpcomponents.core5</groupId>
+                <artifactId>httpcore5-h2</artifactId>
+                <version>5.4.4</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-security</artifactId>
+                <version>4.0.11</version>
+            </dependency>
+
             <!--
                 BOMs listed in import-order precedence (Maven's "first declared wins"):
                 netty-bom first so it overrides Spring Boot's Netty 4.1.x with the 4.2.x line
