@@ -31,6 +31,7 @@ import org.opengroup.osdu.indexer.schema.converter.config.SchemaConverterPropert
 import org.opengroup.osdu.indexer.schema.converter.exeption.SchemaProcessingException;
 import org.opengroup.osdu.indexer.util.BooleanFeatureFlagClient;
 import static org.opengroup.osdu.indexer.config.IndexerConfigurationProperties.MAP_BOOL2STRING_FEATURE_NAME;
+import static org.opengroup.osdu.indexer.model.Constants.AS_INGESTED_COORDINATES_FEATURE_NAME;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.junit4.SpringRunner;
@@ -44,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -175,6 +177,32 @@ public class SchemaToStorageFormatImplTest {
     public void virtualProperties_FFon() {
         testSingleFile("/converter/index-virtual-properties/virtual-properties-schema.json", "osdu:wks:master-data--Wellbore:1.0.0", true);
         verify(this.virtualPropertiesSchemaCache, times(1)).put(Mockito.anyString(), Mockito.any());
+    }
+
+    @Test
+    public void asIngestedCoordinates_FFon_includesDirectAndVirtualProperties() {
+        when(featureFlag.isFeatureEnabled(MAP_BOOL2STRING_FEATURE_NAME)).thenReturn(true);
+        when(featureFlag.isFeatureEnabled(AS_INGESTED_COORDINATES_FEATURE_NAME)).thenReturn(true);
+        schemaConverterPropertiesConfig.resetToDefault();
+
+        String json = getSchemaFromSchemaService("/converter/index-virtual-properties/virtual-properties-schema.json");
+        Map<String, Object> converted = schemaToStorageFormatImpl.convertToMap(json, "osdu:wks:master-data--Wellbore:1.0.0");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> schemaItems = (List<Map<String, Object>>) converted.get("schema");
+        Map<String, Object> byPath = new HashMap<>();
+        for (Map<String, Object> item : schemaItems) {
+            byPath.put((String) item.get("path"), item.get("kind"));
+        }
+
+        assertEquals("double", byPath.get("SpatialLocation.AsIngestedCoordinates.FirstPoint.X"));
+        assertEquals("double", byPath.get("SpatialLocation.AsIngestedCoordinates.FirstPoint.Y"));
+        assertEquals("double", byPath.get("SpatialLocation.AsIngestedCoordinates.FirstPoint.Z"));
+        assertEquals("string", byPath.get("SpatialLocation.AsIngestedCoordinates.CoordinateReferenceSystemID"));
+        assertEquals("string", byPath.get("SpatialLocation.AsIngestedCoordinates.VerticalCoordinateReferenceSystemID"));
+        assertEquals("string", byPath.get("SpatialLocation.AsIngestedCoordinates.VerticalUnitID"));
+        assertEquals("double", byPath.get("VirtualProperties.DefaultLocation.AsIngestedCoordinates.FirstPoint.X"));
+        assertEquals("string", byPath.get("VirtualProperties.DefaultLocation.AsIngestedCoordinates.CoordinateReferenceSystemID"));
     }
 
     @Test

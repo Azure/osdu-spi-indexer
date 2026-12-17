@@ -46,7 +46,9 @@ Feature: Index lifecycle of indexed kinds
     When the schema is updated with the following kind
       | kind   | index   | schemaFile     |
       | <kind> | <index> | <recordFileV2> |
-    And I ingest records with the "<recordFileV2>" with "<acl>" for a given "<kind>"
+    And I allow 30 seconds for the schema update to propagate
+    Then I should be able to search 1 record with index "<index>" by extended data field "data.WellName" and value "Schema Test Well 1"
+    When I ingest records with the "<recordFileV2>" with "<acl>" for a given "<kind>"
     Then I should get the 2 documents for the "<index>" in the Elastic Search
     And I should be able to search 1 record with index "<index>" by extended data field "data.WellName" and value "Schema Test Well 1"
     And I should be able to search 1 record with index "<index>" by extended data field "data.NewTestField3" and value "This is a new field added in v2"

@@ -402,7 +402,7 @@ public class IndexerMappingServiceTest {
         TypeMapping typeMapping = TypeMapping.of(builder -> builder.withJson(new StringReader(mapping)));
 
         GetMappingResponse getMappingResponse = GetMappingResponse.of(
-            responseBuilder -> responseBuilder.result(
+            responseBuilder -> responseBuilder.mappings(
                 "index", IndexMappingRecord.of(mappingRecordBuilder -> mappingRecordBuilder.mappings(typeMapping))
             )
         );
