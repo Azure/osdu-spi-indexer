@@ -34,6 +34,7 @@ import co.elastic.clients.elasticsearch.indices.GetIndexResponse;
 import co.elastic.clients.elasticsearch.indices.IndexSettings;
 import co.elastic.clients.elasticsearch.indices.IndexSettingsAnalysis;
 import co.elastic.clients.elasticsearch.indices.IndexState;
+import co.elastic.clients.elasticsearch.indices.PutMappingRequest;
 import co.elastic.clients.transport.endpoints.BooleanResponse;
 import co.elastic.clients.transport.rest_client.RestClientTransport;
 import tools.jackson.databind.ObjectMapper;
@@ -46,12 +47,14 @@ import org.apache.http.HttpStatus;
 import org.apache.http.util.EntityUtils;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.Response;
+import org.opengroup.osdu.core.common.Constants;
 import org.opengroup.osdu.core.common.logging.JaxRsDpsLog;
 import org.opengroup.osdu.core.common.model.http.AppException;
 import org.opengroup.osdu.core.common.model.search.IndexInfo;
 import org.opengroup.osdu.core.common.search.ElasticIndexNameResolver;
 import org.opengroup.osdu.core.common.search.Preconditions;
 import org.opengroup.osdu.indexer.cache.partitionsafe.IndexCache;
+import org.opengroup.osdu.indexer.service.exception.ElasticsearchMappingException;
 import org.opengroup.osdu.indexer.util.CustomIndexAnalyzerSetting;
 import org.opengroup.osdu.indexer.util.RequestScopedElasticsearchClient;
 import org.opengroup.osdu.indexer.util.TypeMapper;
@@ -64,6 +67,7 @@ import org.springframework.web.context.annotation.RequestScope;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +75,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static co.elastic.clients.elasticsearch._types.HealthStatus.*;
+import static org.opengroup.osdu.core.common.model.search.RecordMetaAttribute.BAG_OF_WORDS;
 
 @Service
 @RequestScope
@@ -103,6 +108,12 @@ public class IndicesServiceImpl implements IndicesService {
     @Value("${index.health.retry.sleepPeriodInMilliseconds:5000}")
     private int healthRetrySleepPeriodInMilliseconds;
 
+    private enum PhysicalIndexStatus {
+        CREATED,
+        ALREADY_EXISTS,
+        FAILED
+    }
+
     /**
      * Create a new index in Elasticsearch
      *
@@ -119,14 +130,19 @@ public class IndicesServiceImpl implements IndicesService {
         // Check if index already exists (handles both alias and physical for backward compatibility)
         if (isIndexExist(client, index)) {
             log.info(String.format("Index %s already exists, skipping creation", index));
-            return true;
+            if (mergeMappingOnExistingIndex(client, index, mapping)) {
+                return true;
+            }
+            this.invalidateCache(index);
+            log.warning(String.format("Cached index %s was not found during mapping merge; recreating it", index));
         }
 
         // New indexes are always created with alias architecture
         String physicalIndexName = aliasUtil.getPhysicalIndexNameForCreation(index);
 
         // Step 1: Ensure physical index exists
-        if (!ensurePhysicalIndex(client, physicalIndexName, settings, mapping)) {
+        PhysicalIndexStatus physicalIndexStatus = ensurePhysicalIndex(client, physicalIndexName, settings, mapping);
+        if (physicalIndexStatus == PhysicalIndexStatus.FAILED) {
             return false;
         }
 
@@ -136,6 +152,14 @@ public class IndicesServiceImpl implements IndicesService {
             log.error(String.format("Alias %s creation failed for physical index %s. " +
                 "Index will not be accessible via expected name",
                 index, physicalIndexName));
+            return false;
+        }
+
+        if (physicalIndexStatus == PhysicalIndexStatus.ALREADY_EXISTS
+            && !mergeMappingOnExistingIndex(client, physicalIndexName, mapping)) {
+            this.invalidateCache(index);
+            this.invalidateCache(physicalIndexName);
+            this.log.warning(String.format("Physical index %s was deleted before mapping merge completed", physicalIndexName));
             return false;
         }
 
@@ -152,11 +176,11 @@ public class IndicesServiceImpl implements IndicesService {
         return true;
     }
 
-    private boolean ensurePhysicalIndex(ElasticsearchClient client, String physicalIndexName, IndexSettings settings, Map<String, Object> mapping) throws IOException {
+    private PhysicalIndexStatus ensurePhysicalIndex(ElasticsearchClient client, String physicalIndexName, IndexSettings settings, Map<String, Object> mapping) throws IOException {
         try {
             if (isIndexExist(client, physicalIndexName)) {
                 log.info(String.format("Physical index %s already exists from previous attempt", physicalIndexName));
-                return true;
+                return PhysicalIndexStatus.ALREADY_EXISTS;
             }
             long startTime = System.currentTimeMillis();
             CreateIndexRequest.Builder createIndexBuilder = new Builder();
@@ -166,7 +190,7 @@ public class IndicesServiceImpl implements IndicesService {
             if (mapping != null) {
                 Map<String, Map<String, Object>> mappings = Map.of("mappings", mapping);
                 String mappingJson = objectMapper.writeValueAsString(mappings);
-                createIndexBuilder.withJson(new ByteArrayInputStream(mappingJson.getBytes()));
+                createIndexBuilder.withJson(new ByteArrayInputStream(mappingJson.getBytes(StandardCharsets.UTF_8)));
             }
             createIndexBuilder.timeout(REQUEST_TIMEOUT);
             CreateIndexResponse createIndexResponse = client.indices().create(createIndexBuilder.build());
@@ -182,16 +206,57 @@ public class IndicesServiceImpl implements IndicesService {
                 physicalIndexName, stopTime - startTime,
                 createIndexResponse.acknowledged(), createIndexResponse.shardsAcknowledged()));
             log.info(String.format("Created Index %s with mapping %s", physicalIndexName, mapping));
-            return createIndexResponse.acknowledged();
+            return createIndexResponse.acknowledged() ? PhysicalIndexStatus.CREATED : PhysicalIndexStatus.FAILED;
         } catch (ElasticsearchException e) {
-            if (e.status() == HttpStatus.SC_BAD_REQUEST && e.getMessage().contains("resource_already_exists_exception")) {
-                // Physical index was created by concurrent request (race condition) - proceed to alias creation
+            if (e.status() == HttpStatus.SC_BAD_REQUEST && e.getMessage() != null && e.getMessage().contains("resource_already_exists_exception")) {
+                // Physical index was created by concurrent request (race condition) - proceed to alias creation and merge mapping
                 log.info(String.format("Physical index %s created by concurrent request, proceeding with alias creation", physicalIndexName));
-                return true;
+                return PhysicalIndexStatus.ALREADY_EXISTS;
             }
             log.error(e.getMessage(), e);
             throw e;
         }
+    }
+
+    private boolean mergeMappingOnExistingIndex(ElasticsearchClient client, String targetIndex, Map<String, Object> mapping) throws IOException {
+        if (mapping == null || mapping.isEmpty()) {
+            return true;
+        }
+        Map<String, Object> mappingToMerge = copyMappingWithoutBagOfWords(mapping);
+        Object propertiesObject = mappingToMerge.get(Constants.PROPERTIES);
+        if (!(propertiesObject instanceof Map<?, ?> props) || props.isEmpty()) {
+            return true;
+        }
+        String mappingJson = objectMapper.writeValueAsString(mappingToMerge);
+        try {
+            PutMappingRequest request = PutMappingRequest.of(builder -> builder
+                .index(targetIndex)
+                .timeout(REQUEST_TIMEOUT)
+                .withJson(new ByteArrayInputStream(mappingJson.getBytes(StandardCharsets.UTF_8))));
+            client.indices().putMapping(request);
+            log.info(String.format("Merged mapping onto existing index %s", targetIndex));
+            return true;
+        } catch (ElasticsearchException e) {
+            if (e.status() == HttpStatus.SC_NOT_FOUND) {
+                return false;
+            }
+            throw new ElasticsearchMappingException(
+                String.format("Failed to merge mapping onto existing index %s: %s", targetIndex, e.getMessage()),
+                e.status());
+        }
+    }
+
+    private Map<String, Object> copyMappingWithoutBagOfWords(Map<String, Object> mapping) {
+        Map<String, Object> copy = new HashMap<>(mapping);
+        Object propertiesObject = copy.get(Constants.PROPERTIES);
+        if (propertiesObject instanceof Map<?, ?> properties) {
+            Map<Object, Object> propsCopy = new HashMap<>(properties);
+            if (propsCopy.remove(BAG_OF_WORDS.getValue()) != null) {
+                log.info("Excluded bagOfWords from mapping merge to avoid potential analyzer conflicts");
+            }
+            copy.put(Constants.PROPERTIES, propsCopy);
+        }
+        return copy;
     }
 
     /**
@@ -445,8 +510,8 @@ public class IndicesServiceImpl implements IndicesService {
             GetIndexRequest request = new GetIndexRequest.Builder().index(index).build();
             GetIndexResponse getIndexResponse = client.indices().get(request);
 
-            if (!getIndexResponse.result().isEmpty()) {
-                return getIndexResponse.result();
+            if (!getIndexResponse.indices().isEmpty()) {
+                return getIndexResponse.indices();
             } else {
                 throw new AppException(HttpStatus.SC_NOT_FOUND, "Index resolving error", notFoundErrorMessage(index));
             }

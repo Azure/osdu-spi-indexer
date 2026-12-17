@@ -346,7 +346,7 @@ public class IndexerMappingServiceImpl extends MappingServiceImpl implements IMa
 
         GetMappingResponse response = client.indices().getMapping(request);
 
-        Map<String, IndexMappingRecord> mappings = response.result();
+        Map<String, IndexMappingRecord> mappings = response.mappings();
 
         if (mappings.containsKey(index)) {
             IndexMappingRecord mappingRecord = mappings.get(index);

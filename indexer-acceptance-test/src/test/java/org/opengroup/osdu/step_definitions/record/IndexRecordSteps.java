@@ -23,6 +23,7 @@ import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.opengroup.osdu.common.SchemaServiceRecordSteps;
 
@@ -162,6 +163,13 @@ public class IndexRecordSteps extends SchemaServiceRecordSteps {
     @Given("^I have ingested records with the \"([^\"]*)\" with \"([^\"]*)\" for a given \"([^\"]*)\"$")
     public void iHaveIngestedRecordsWithTheWithForAGiven(String recordFile, String acl, String kind) {
         super.i_ingest_records_with_the_for_a_given(recordFile, acl, kind);
+    }
+
+    @When("I allow {int} seconds for the schema update to propagate")
+    public void allowSchemaUpdateToPropagate(int seconds) throws InterruptedException {
+        // Search does not expose mappings. A record written before the mapping merge
+        // can retain the new fields in its source without making them searchable.
+        TimeUnit.SECONDS.sleep(seconds);
     }
 
     @When("^the schema is updated with the following kind$")
