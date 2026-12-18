@@ -114,3 +114,14 @@ schemathesis-prod-tests:
     - .schemathesis-osdu-main-tests-template
     - .schemathesis-indexer-common
     - .schemathesis-indexer-matrix
+
+# Scoped workaround for ARM64 libc-bin crashes under the floating QEMU image.
+# Existing reviewed candidate: indexer-service!1055 at 2becfa54.
+cimpl-containerize-gitlab:
+  script:
+    - !reference [.cimpl_set_image_name, script]
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - docker run --privileged --rm tonistiigi/binfmt:qemu-v7.0.0-28 --install arm64
+    - docker buildx create --driver docker-container --use
+    - docker buildx inspect --bootstrap
+    - docker buildx build --provenance=false --platform $CIMPL_SUPPORTED_PLATFORM $EXTRA_TAG ${CHART_IMAGE_TAG:+-t $CI_REGISTRY_IMAGE/$CIMPL_IMAGE_NAME} -f $CIMPL_BUILD_PATH $CIMPL_BUILD_ARGS --push .
