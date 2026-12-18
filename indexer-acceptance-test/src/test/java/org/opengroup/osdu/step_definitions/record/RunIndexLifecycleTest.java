@@ -29,18 +29,17 @@ import static io.cucumber.junit.platform.engine.Constants.GLUE_PROPERTY_NAME;
 import static io.cucumber.junit.platform.engine.Constants.PARALLEL_EXECUTION_ENABLED_PROPERTY_NAME;
 import static io.cucumber.junit.platform.engine.Constants.PLUGIN_PROPERTY_NAME;
 
-// Parallel execution is intentionally disabled for this focused suite. These scenarios create
-// and delete physical indexes and aliases directly in Elasticsearch, so running them
-// concurrently with each other would race on index and alias state.
+// Parallel execution is intentionally disabled for this focused suite. These scenarios delete the index
+// of a kind and trigger reindexing, so running them concurrently with each other would race on index state.
 @Suite
 @IncludeEngines("cucumber")
 @SelectPackages("features.indexrecord")
-@IncludeTags({"alias", "schema-merge"})
+@IncludeTags({"lifecycle"})
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = CucumberGlue.INDEX_RECORD)
 @ConfigurationParameter(key = PARALLEL_EXECUTION_ENABLED_PROPERTY_NAME, value = "false")
 @ConfigurationParameter(key = EXECUTION_MODE_FEATURE_PROPERTY_NAME, value = "same_thread")
 @ConfigurationParameter(
     key = PLUGIN_PROPERTY_NAME,
-    value = "pretty,junit:target/cucumber-reports/TEST-indexrecord-alias.xml,io.qameta.allure.cucumber7jvm.AllureCucumber7Jvm")
-public class RunAliasTest {
+    value = "pretty,junit:target/cucumber-reports/TEST-indexrecord-lifecycle.xml,io.qameta.allure.cucumber7jvm.AllureCucumber7Jvm")
+public class RunIndexLifecycleTest {
 }

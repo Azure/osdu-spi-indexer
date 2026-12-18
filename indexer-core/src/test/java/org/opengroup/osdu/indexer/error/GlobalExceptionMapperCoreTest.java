@@ -32,8 +32,13 @@ import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.core.MethodParameter;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.ObjectError;
+import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import static org.mockito.Mockito.mock;
@@ -42,6 +47,8 @@ import static org.mockito.Mockito.when;
 import jakarta.validation.ValidationException;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
 import static org.junit.Assert.*;
 
@@ -174,5 +181,55 @@ public class GlobalExceptionMapperCoreTest {
         
         ResponseEntity response = this.sut.handleSchemaProcessingException(schemaProcessingException);
         assertEquals(HttpStatus.SC_BAD_REQUEST, response.getStatusCode().value());
+    }
+
+    @Test
+    public void should_returnBadRequest_when_handlerMethodValidationFails() {
+        HandlerMethodValidationException emptyEx = mock(HandlerMethodValidationException.class);
+        when(emptyEx.getParameterValidationResults()).thenReturn(Collections.emptyList());
+
+        ResponseEntity<Object> emptyResp = sut.handleHandlerMethodValidationException(
+                emptyEx, new HttpHeaders(), org.springframework.http.HttpStatus.BAD_REQUEST, null);
+        assertEquals(HttpStatus.SC_BAD_REQUEST, emptyResp.getStatusCode().value());
+        assertTrue(emptyResp.getBody().toString().contains("Validation error."));
+
+        ParameterValidationResult validationResult = mock(ParameterValidationResult.class);
+        when(validationResult.getResolvableErrors()).thenReturn(List.of(new ObjectError("kind", "invalid kind")));
+        HandlerMethodValidationException withMsgEx = mock(HandlerMethodValidationException.class);
+        when(withMsgEx.getParameterValidationResults()).thenReturn(List.of(validationResult));
+
+        ResponseEntity<Object> msgResp = sut.handleHandlerMethodValidationException(
+                withMsgEx, new HttpHeaders(), org.springframework.http.HttpStatus.BAD_REQUEST, null);
+        assertEquals(HttpStatus.SC_BAD_REQUEST, msgResp.getStatusCode().value());
+        assertTrue(msgResp.getBody().toString().contains("invalid kind"));
+    }
+
+    @Test
+    public void should_returnBadRequest_when_methodArgumentNotValid() throws Exception {
+        MethodParameter parameter = new MethodParameter(
+                GlobalExceptionMapperCoreTest.class.getDeclaredMethod("should_returnBadRequest_when_methodArgumentNotValid"), -1);
+
+        BeanPropertyBindingResult withMessage = new BeanPropertyBindingResult(new Object(), "req");
+        withMessage.addError(new ObjectError("req", "field must not be blank"));
+        ResponseEntity<Object> respWithMsg = sut.handleMethodArgumentNotValid(
+                new MethodArgumentNotValidException(parameter, withMessage),
+                new HttpHeaders(), org.springframework.http.HttpStatus.BAD_REQUEST, null);
+        assertEquals(HttpStatus.SC_BAD_REQUEST, respWithMsg.getStatusCode().value());
+        assertTrue(respWithMsg.getBody().toString().contains("field must not be blank"));
+
+        BeanPropertyBindingResult withNullMessage = new BeanPropertyBindingResult(new Object(), "req");
+        withNullMessage.addError(new ObjectError("req", null, null, null));
+        ResponseEntity<Object> respNullMsg = sut.handleMethodArgumentNotValid(
+                new MethodArgumentNotValidException(parameter, withNullMessage),
+                new HttpHeaders(), org.springframework.http.HttpStatus.BAD_REQUEST, null);
+        assertEquals(HttpStatus.SC_BAD_REQUEST, respNullMsg.getStatusCode().value());
+        assertTrue(respNullMsg.getBody().toString().contains("Validation error."));
+
+        BeanPropertyBindingResult empty = new BeanPropertyBindingResult(new Object(), "req");
+        ResponseEntity<Object> respEmpty = sut.handleMethodArgumentNotValid(
+                new MethodArgumentNotValidException(parameter, empty),
+                new HttpHeaders(), org.springframework.http.HttpStatus.BAD_REQUEST, null);
+        assertEquals(HttpStatus.SC_BAD_REQUEST, respEmpty.getStatusCode().value());
+        assertTrue(respEmpty.getBody().toString().contains("Validation error."));
     }
 }
