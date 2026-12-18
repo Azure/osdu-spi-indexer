@@ -88,7 +88,7 @@ public class ElasticAliasUtilTest {
         when(indexAliases.aliases()).thenReturn(aliases);
 
         result.put("opendes-osdu-file-1.0.0-r1", indexAliases);
-        when(response.result()).thenReturn(result);
+        when(response.aliases()).thenReturn(result);
         when(indicesClient.getAlias(any(GetAliasRequest.class))).thenReturn(response);
 
         assertTrue(sut.isAlias(client, aliasName));
@@ -133,7 +133,7 @@ public class ElasticAliasUtilTest {
         when(indexAliases1.aliases()).thenReturn(aliases1);
         result.put("opendes-osdu-file-1.0.0-r1", indexAliases1);
 
-        when(response.result()).thenReturn(result);
+        when(response.aliases()).thenReturn(result);
         when(indicesClient.getAlias(any(GetAliasRequest.class))).thenReturn(response);
 
         List<String> physicalIndexes = sut.resolveAliasToPhysicalIndexes(client, aliasName);
@@ -172,7 +172,7 @@ public class ElasticAliasUtilTest {
         when(indexAliases2.aliases()).thenReturn(aliases2);
         result.put("opendes-osdu-file-1.0.0-r2", indexAliases2);
 
-        when(response.result()).thenReturn(result);
+        when(response.aliases()).thenReturn(result);
         when(indicesClient.getAlias(any(GetAliasRequest.class))).thenReturn(response);
 
         List<String> physicalIndexes = sut.resolveAliasToPhysicalIndexes(client, aliasName);
