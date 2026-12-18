@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.0.1](https://github.com/Azure/osdu-spi-indexer/compare/v2.0.0...v2.0.1) (2026-12-18)
+
+
+### 🔧 Miscellaneous
+
+* Sync template updates ([288353f](https://github.com/Azure/osdu-spi-indexer/commit/288353f88e02391921f35435dc7fbb7a73727028))
+* Sync template updates ([f9973f8](https://github.com/Azure/osdu-spi-indexer/commit/f9973f877156f8b83c3248b028305dab7ece0451))
+* **template-sync:** Sync template updates (updated 2026-12-13) ([829bfc9](https://github.com/Azure/osdu-spi-indexer/commit/829bfc9296ee2dbb8d3574fad7f16d0bbd3d5e1f))
+* **template-sync:** Sync template updates (updated 2026-12-18) ([4c93707](https://github.com/Azure/osdu-spi-indexer/commit/4c9370739b56ef4421e0929ad99a9431a154f202))
+
 ## [2.0.0](https://github.com/Azure/osdu-spi-indexer/compare/v1.4.0...v2.0.0) (2026-12-01)
 
 
