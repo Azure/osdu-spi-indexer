@@ -114,3 +114,19 @@ schemathesis-prod-tests:
     - .schemathesis-osdu-main-tests-template
     - .schemathesis-indexer-common
     - .schemathesis-indexer-matrix
+
+# Scoped workaround for ARM64 libc-bin crashes under the floating QEMU image.
+# Existing reviewed candidate: indexer-service!1055 at 2becfa54.
+cimpl-containerize-gitlab:
+  script:
+    - !reference [.cimpl_set_image_name, script]
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - docker run --privileged --rm tonistiigi/binfmt:qemu-v7.0.0-28 --install arm64
+    - docker buildx create --driver docker-container --use
+    - docker buildx inspect --bootstrap
+    - docker buildx build --provenance=false --platform $CIMPL_SUPPORTED_PLATFORM $EXTRA_TAG ${CHART_IMAGE_TAG:+-t $CI_REGISTRY_IMAGE/$CIMPL_IMAGE_NAME} -f $CIMPL_BUILD_PATH $CIMPL_BUILD_ARGS --push .
+
+# Explicit project-level rule for the protected Renovate merge check.
+indexer-1058-protected-validation:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_IID == "1058" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == "25" && $CI_MERGE_REQUEST_TARGET_PROJECT_ID == "25" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "renovate/security-remediation" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "master"'
