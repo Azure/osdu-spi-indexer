@@ -16,49 +16,37 @@
 
 package org.opengroup.osdu.models;
 
-import com.google.gson.Gson;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
-import org.opengroup.osdu.core.common.model.entitlements.Acl;
-import org.opengroup.osdu.core.common.model.legal.Legal;
-import org.opengroup.osdu.common.TestsBase;
 import org.opengroup.osdu.core.test.client.IndexerClient;
 import org.opengroup.osdu.core.test.client.SchemaClient;
 import org.opengroup.osdu.core.test.client.StorageClient;
 import org.opengroup.osdu.core.test.client.model.schema.SchemaIdentity;
 import org.opengroup.osdu.core.test.client.model.schema.SchemaModel;
 import org.opengroup.osdu.core.test.util.TestFileUtil;
-import org.opengroup.osdu.core.test.client.ElasticClient;
 
-import java.util.List;
-import java.util.Map;
-
+/**
+ * A kind used by an acceptance scenario and the name of the index the indexer is expected to
+ * create for it. The index itself is never created by the tests: the indexer creates it from the
+ * registered schema when records are ingested.
+ */
 @Slf4j
 @Data
 public class TestIndex {
 
     private String kind;
     private String index;
-    private String mappingFile;
     private String recordFile;
-    private int recordCount;
     private String schemaFile;
-    private String[] dataGroup;
-    private String[] viewerGroup;
-    private String[] ownerGroup;
-    private ElasticClient elasticClient;
     private IndexerClient indexerClient;
     private SchemaClient schemaClient;
     private StorageClient storageClient;
-    private Gson gson = new Gson();
 
     /**
      * Creates a fully-configured test index with the shared typed clients from
      * {@link org.opengroup.osdu.common.TestsBase}.
      */
-    public TestIndex(ElasticClient elasticClient, IndexerClient indexerClient,
-                     SchemaClient schemaClient, StorageClient storageClient) {
-        this.elasticClient = elasticClient;
+    public TestIndex(IndexerClient indexerClient, SchemaClient schemaClient, StorageClient storageClient) {
         this.indexerClient = indexerClient;
         this.schemaClient = schemaClient;
         this.storageClient = storageClient;
@@ -68,14 +56,8 @@ public class TestIndex {
      * Reduced constructor for subclasses that override {@link #setupSchema()} and
      * {@link #deleteSchema(String)} and therefore do not need the schema/storage clients.
      */
-    protected TestIndex(ElasticClient elasticClient, IndexerClient indexerClient) {
-        this(elasticClient, indexerClient, null, null);
-    }
-
-    public void setupIndex() {
-        this.addIndex();
-        List<Map<String, Object>> records = getRecordsFromTestFile();
-        this.recordCount = this.elasticClient.indexRecords(this.index, this.kind, records);
+    protected TestIndex(IndexerClient indexerClient) {
+        this(indexerClient, null, null);
     }
 
     /**
@@ -112,54 +94,12 @@ public class TestIndex {
         storageClient.deleteRecord(kind);
     }
 
-    public void addIndex() {
-        this.elasticClient.createIndex(this.index, this.getIndexMappingFromJson());
-    }
-
+    /** Deletes the index of the kind through the public indexer API ({@code DELETE /index?kind=}). */
     public void cleanupIndex(String kind) {
         this.indexerClient.deleteIndex(kind);
     }
 
-    private String getRecordFile() {
-        return String.format("%s.json", this.recordFile);
-    }
-
-    private String getMappingFile() {
-        return String.format("%s.mapping", this.mappingFile);
-    }
-
     protected String getSchemaFile() {
         return String.format("%s.schema.json", this.schemaFile);
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> getRecordsFromTestFile() {
-        try {
-            List<Map<String, Object>> records =
-                (List<Map<String, Object>>) TestFileUtil.readTestDataFile(getRecordFile(), List.class);
-            for (Map<String, Object> testRecord : records) {
-                testRecord.put("kind", this.kind);
-                testRecord.put("legal", generateLegalTag());
-                testRecord.put("x-acl", dataGroup);
-                Acl acl = Acl.builder().viewers(viewerGroup).owners(ownerGroup).build();
-                testRecord.put("acl", acl);
-            }
-            return records;
-        } catch (Exception ex) {
-            throw new AssertionError(ex.getMessage());
-        }
-    }
-
-    private String getIndexMappingFromJson() {
-        try {
-            String fileContent = TestFileUtil.readTestDataFile(getMappingFile());
-            return gson.toJson(gson.fromJson(fileContent, Object.class));
-        } catch (Exception e) {
-            throw new AssertionError(e.getMessage());
-        }
-    }
-
-    private Legal generateLegalTag() {
-        return TestsBase.generateSuiteLegalTag();
     }
 }

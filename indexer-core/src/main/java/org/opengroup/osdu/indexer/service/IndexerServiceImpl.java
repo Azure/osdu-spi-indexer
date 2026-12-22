@@ -611,8 +611,12 @@ public class IndexerServiceImpl implements IndexerService {
 
             if (isIndexCreationRequired(restClient, index, schema, recordIndexerPayload)) {
                 Map<String, Object> mapping = this.mappingService.getIndexMappingFromRecordSchema(schema);
-                if (!this.indicesService.createIndex(restClient, index, null, mapping)) {
-                    throw new AppException(HttpStatus.SC_INTERNAL_SERVER_ERROR, ELASTIC_ERROR, "Error creating index.", String.format("Failed to get confirmation from elastic server for index: %s", index));
+                try {
+                    if (!this.indicesService.createIndex(restClient, index, null, mapping)) {
+                        throw new AppException(HttpStatus.SC_INTERNAL_SERVER_ERROR, ELASTIC_ERROR, "Error creating index.", String.format("Failed to get confirmation from elastic server for index: %s", index));
+                    }
+                } catch (ElasticsearchMappingException mappingException) {
+                    failRecordsWithUnreconciledMapping(recordIndexerPayload, schema, mappingException);
                 }
             }
         }
