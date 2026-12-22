@@ -223,7 +223,7 @@ public class IndicesServiceRetryTest {
         assertTrue(cache.containsKey(PHYSICAL_INDEX_NAME));
 
         when(indicesClient.get(any(GetIndexRequest.class))).thenReturn(GetIndexResponse.of(builder ->
-            builder.result(PHYSICAL_INDEX_NAME, IndexState.of(state -> state.aliases(INDEX_NAME, alias -> alias)))));
+            builder.indices(PHYSICAL_INDEX_NAME, IndexState.of(state -> state.aliases(INDEX_NAME, alias -> alias)))));
         when(indicesClient.delete(any(DeleteIndexRequest.class))).thenAnswer(invocation -> {
             existingIndexes.clear();
             return DeleteIndexResponse.of(builder -> builder.acknowledged(true));
