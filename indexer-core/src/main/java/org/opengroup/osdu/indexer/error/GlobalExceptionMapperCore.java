@@ -51,6 +51,9 @@ import java.util.List;
 @ControllerAdvice
 public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
 
+    private static final String VALIDATION_ERROR = "Validation error.";
+    private static final String REQUEST_NOT_VALID = "Request is not valid.";
+
     @Autowired
     private JaxRsDpsLog jaxRsDpsLogger;
 
@@ -62,7 +65,7 @@ public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ValidationException.class)
     protected ResponseEntity<Object> handleValidationException(ValidationException e) {
         return this.getErrorResponse(
-                new AppException(HttpStatus.BAD_REQUEST.value(), "Validation error.", e.getMessage(), e));
+                new AppException(HttpStatus.BAD_REQUEST.value(), VALIDATION_ERROR, e.getMessage(), e));
     }
 
     @ExceptionHandler(NotFoundException.class)
@@ -122,7 +125,7 @@ public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
             @NonNull HttpStatusCode status,
             @NonNull WebRequest request) {
         return this.getErrorResponse(
-                new AppException(HttpStatus.BAD_REQUEST.value(), "Request is not valid.",
+                new AppException(HttpStatus.BAD_REQUEST.value(), REQUEST_NOT_VALID,
                         "Required request body is missing.", e));
     }
 
@@ -134,7 +137,7 @@ public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMethodArgumentTypeMismatch(MethodArgumentTypeMismatchException e) {
         String errorMessage = String.format("Invalid value '%s' for parameter '%s'", e.getValue(), e.getName());
         return this.getErrorResponse(
-                new AppException(HttpStatus.BAD_REQUEST.value(), "Validation error.", errorMessage, e));
+                new AppException(HttpStatus.BAD_REQUEST.value(), VALIDATION_ERROR, errorMessage, e));
     }
 
     /**
@@ -156,9 +159,9 @@ public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
                         errors.add(message);
                     }
                 }));
-        String errorMessage = errors.isEmpty() ? "Validation error." : String.join("; ", errors);
+        String errorMessage = errors.isEmpty() ? VALIDATION_ERROR : String.join("; ", errors);
         return this.getErrorResponse(
-                new AppException(HttpStatus.BAD_REQUEST.value(), "Validation error.", errorMessage, e));
+                new AppException(HttpStatus.BAD_REQUEST.value(), VALIDATION_ERROR, errorMessage, e));
     }
 
     /**
@@ -175,7 +178,7 @@ public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
             @NonNull HttpStatusCode status,
             @NonNull WebRequest request) {
         return this.getErrorResponse(
-                new AppException(HttpStatus.BAD_REQUEST.value(), "Request is not valid.", e.getMessage(), e));
+                new AppException(HttpStatus.BAD_REQUEST.value(), REQUEST_NOT_VALID, e.getMessage(), e));
     }
 
     /**
@@ -190,7 +193,7 @@ public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
             @NonNull HttpStatusCode status,
             @NonNull WebRequest request) {
         return this.getErrorResponse(
-                new AppException(HttpStatus.BAD_REQUEST.value(), "Request is not valid.", e.getMessage(), e));
+                new AppException(HttpStatus.BAD_REQUEST.value(), REQUEST_NOT_VALID, e.getMessage(), e));
     }
 
     @Override
@@ -200,11 +203,11 @@ public class GlobalExceptionMapperCore extends ResponseEntityExceptionHandler {
             @NonNull HttpStatusCode status,
             @NonNull WebRequest request) {
         String errorMessage = ex.getBindingResult().getAllErrors().stream()
-                .map(error -> error.getDefaultMessage() == null ? "Validation error." : error.getDefaultMessage())
+                .map(error -> error.getDefaultMessage() == null ? VALIDATION_ERROR : error.getDefaultMessage())
                 .findFirst()
-                .orElse("Validation error.");
+                .orElse(VALIDATION_ERROR);
         return this.getErrorResponse(
-                new AppException(HttpStatus.BAD_REQUEST.value(), "Validation error.", errorMessage, ex));
+                new AppException(HttpStatus.BAD_REQUEST.value(), VALIDATION_ERROR, errorMessage, ex));
     }
 
     @ExceptionHandler(Exception.class)

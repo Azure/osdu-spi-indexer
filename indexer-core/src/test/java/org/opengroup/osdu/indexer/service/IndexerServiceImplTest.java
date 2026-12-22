@@ -748,6 +748,21 @@ public class IndexerServiceImplTest {
     }
 
     @Test
+    public void should_failRecords_whenIndexCreationConcurrentMergeThrowsMappingException() throws Exception {
+        prepareSingleKindTestDataAndEnv();
+
+        when(this.mappingService.getIndexMappingFromRecordSchema(any())).thenReturn(new HashMap<>());
+        when(this.indicesService.createIndex(any(), any(), any(), any()))
+                .thenThrow(new ElasticsearchMappingException("mapper conflict", HttpStatus.SC_BAD_REQUEST));
+        List<BulkResponseItem> successItems = List.of(prepareSuccessfulResponse(recordId2), prepareSuccessfulResponse(recordId3));
+        when(this.bulkResponse.items()).thenReturn(successItems);
+
+        JobStatus result = this.sut.processRecordChangedMessages(recordChangedMessages, recordInfos);
+
+        assertEquals(2, result.getIdsByIndexingStatus(IndexingStatus.FAIL).size());
+    }
+
+    @Test
     public void should_notTreatNonNotFoundElasticFailureAsDeletedIndex() throws Exception {
         String index2 = "opendes-testindexer2-well-1.0.0";
         IndexSchema indexSchema2 = prepareSingleKindTestDataAndEnv();
