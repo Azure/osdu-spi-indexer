@@ -438,6 +438,35 @@ public class IndexerSchemaServiceTest {
     }
 
     @Test
+    public void should_throw_mapping_conflict_when_createIndex_concurrentMergeFailsWithBadRequest() throws IOException, URISyntaxException {
+        String kind = "tenant1:avocet:completion:1.0.0";
+        String reason = "Failed to merge mapping onto existing index";
+        String storageSchema = "{" +
+                "  \"kind\": \"tenant1:avocet:completion:1.0.0\"," +
+                "  \"schema\": [" +
+                "    {" +
+                "      \"path\": \"status\"," +
+                "      \"kind\": \"string\"" +
+                "    }" +
+                "  ]" +
+                "}";
+        Map<String, OperationType> schemaMessages = new HashMap<>();
+        schemaMessages.put(kind, OperationType.create_schema);
+
+        when(this.elasticIndexNameResolver.getIndexNameFromKind(kind)).thenReturn(kind.replace(":", "-"));
+        when(this.schemaCache.get(kind)).thenReturn(null);
+        when(this.indicesService.isIndexExist(any(), any())).thenReturn(false);
+        when(this.schemaService.getSchema(kind)).thenReturn(storageSchema);
+        when(this.indicesService.createIndex(any(), any(), any(), any()))
+                .thenThrow(new ElasticsearchMappingException(reason, HttpStatus.SC_BAD_REQUEST));
+
+        AppException e = assertThrows(AppException.class, () -> this.sut.processSchemaMessages(schemaMessages));
+        assertEquals(RequestStatus.SCHEMA_CONFLICT, e.getError().getCode());
+        assertEquals("error creating or merging index mapping", e.getError().getMessage());
+        assertEquals(reason, e.getError().getReason());
+    }
+
+    @Test
     public void should_throw_genericAppException_when_elastic_backend_cannot_process_schema_changes() throws IOException, URISyntaxException {
         String kind = "tenant1:avocet:completion:1.0.0";
         String reason = String.format("Could not create type mapping %s/completion.", kind.replace(":", "-"));

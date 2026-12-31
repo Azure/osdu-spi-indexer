@@ -24,7 +24,6 @@ You will need the following environment variables defined.
 |------------------------------------|------------------------------------------|--------------------------------------------------------------------------------------------|------------|-------------------------------------|
 | `HOST`                             | eg. `https://osdu.com`                   | Base host for all OSDU services (indexer, storage, schema, search, entitlements)           | no         | output of infrastructure deployment |
 | `DATA_PARTITION_ID`                | ex `opendes`                             | Default `data-partition-id` header used by os-core-test clients                            | no         | -                                   |
-| `SECURITY_HTTPS_CERTIFICATE_TRUST` | ex `true` for self-signed/passthrough ES | Elastic client connection trusts self-signed Elasticsearch certificates when set to `true` | no         | output of infrastructure deployment |
 | `ENTITLEMENTS_DOMAIN`              | eg. `group`                              | Group domain used when building record ACLs (falls back to `GROUP_ID`, then `group`)       | no         | -                                   |
 
 Authentication can be provided as OIDC config:
@@ -42,22 +41,23 @@ Or a token can be used directly from an env variable (skips OpenID):
 |-------------------------|------------|-----------------------|------------|--------|
 | `PRIVILEGED_USER_TOKEN` | `********` | PRIVILEGED_USER Token | yes        | -      |
 
-Elasticsearch connection (used for index verification, no os-core-test equivalent):
+#### How the tests observe indexing
 
-| name                                            | value                    | description                                                                            | sensitive? | source                              |
-|-------------------------------------------------|--------------------------|----------------------------------------------------------------------------------------|------------|-------------------------------------|
-| `ELASTIC_HOST`                                  | eg. `elastic.domain.com` | Host Elasticsearch                                                                     | yes        | output of infrastructure deployment |
-| `ELASTIC_USER_NAME`                             | `********`               | User name for Elasticsearch                                                            | yes        | output of infrastructure deployment |
-| `ELASTIC_PASSWORD`                              | `********`               | Password for Elasticsearch                                                             | yes        | output of infrastructure deployment |
-| `ELASTIC_PORT`                                  | ex `9243`                | Port Elasticsearch                                                                     | yes        | output of infrastructure deployment |
-| `ELASTIC_SSL_ENABLED` / `ELASTIC_8_SSL_ENABLED` | ex `true`                | Enables HTTPS when connecting to Elasticsearch; acceptance tests expect TLS by default | no         | output of infrastructure deployment |
+The tests never connect to Elasticsearch and need no cluster host or credentials. They depend on the
+**Search** service and only use public APIs:
 
-> For environments where Elasticsearch is exposed through a TLS passthrough gateway or a
-> self-signed certificate, run the acceptance tests with `SECURITY_HTTPS_CERTIFICATE_TRUST=true`
-> and keep `ELASTIC_SSL_ENABLED` / `ELASTIC_8_SSL_ENABLED` set to `true`. This only relaxes
-> certificate trust; if the Elasticsearch certificate SANs do not include the external hostname,
-> the tests must still connect through a SAN-matching host such as `localhost` via port-forwarding.
+- **Search** (`/api/search/v2/query`) for every content check: counts, field and tag queries, geo
+  bounding boxes, nested and flattened fields, as-ingested coordinates, collaboration context and
+  the stored record fields. Queries are built in `SearchQueries`.
+- **Indexer** `DELETE /index?kind=` (requires `users.datalake.ops`) to drop the index of a kind, and
+  `POST /reindex` (requires `SearchServiceRole.ADMIN` / `service.search.admin`) to rebuild it from
+  the records in Storage.
 
+Indexing is asynchronous, so each check polls Search until the expected state shows up. A kind
+without an index answers 404 from Search, which the tests treat as zero documents.
+
+Aliases, physical index names, mappings and the handling of legacy non-aliased indices are internal
+to the indexer and are not asserted here. They are covered by the indexer unit tests.
 #### User role verification
 
 On start-up os-core-test verifies that the test user holds the required entitlements roles. The
@@ -94,18 +94,16 @@ cd indexer-acceptance-test
 mvn test -Dtest=RunReindexTest
 ```
 
-The acceptance and provider integration scenarios wait for all ingested records,
-remove documents only from Elasticsearch, and assert that reindex restores their
-IDs and the original document count. Storage records are retained. The record-ID
-integration scenario reindexes exactly the removed IDs.
+The reindex scenarios wait until all ingested records are searchable, delete the index of the kind
+with `DELETE /index?kind=` and wait until Search finds no documents. They then trigger the reindex
+and assert that every record ID is searchable again and that the document count matches the
+original. Storage records are retained throughout. Invalid-kind scenarios capture the typed
+client's expected HTTP 400 exception; unexpected client failures still fail the scenario. The
+endpoint returns a status without a task ID, so success steps do not require one.
 
-Force-clean scenarios also insert an Elasticsearch-only marker document and
-verify that it is removed. This distinguishes an index reset from ordinary
-record replay. Invalid-kind acceptance scenarios capture the typed client's
-expected HTTP 400 exception; unexpected client failures still fail the scenario.
-The endpoint returns a status without a task ID, so success steps do not require
-one.
-
+The index lifecycle scenarios (`RunIndexLifecycleTest`) cover what clients see of index changes:
+documents disappear with the index of the kind and come back with new records or a reindex, and a
+schema update keeps existing documents searchable while indexing the new fields.
 ## License
 
 Copyright © Google LLC

@@ -47,7 +47,7 @@ public class SchemaServiceRecordSteps extends RecordSteps {
     }
 
     private void setup(TestIndexSetup input) {
-        PersistentSchemaTestIndex testIndex = new PersistentSchemaTestIndex(elasticClient, indexerClient, stringHttpClient, this);
+        PersistentSchemaTestIndex testIndex = new PersistentSchemaTestIndex(indexerClient, stringHttpClient, this);
         testIndex.setIndex(generateActualName(input.getIndex(), super.getTimeStamp()));
         testIndex.setSchemaFile(input.getSchemaFile());
         testIndex.setupSchema();
@@ -57,12 +57,7 @@ public class SchemaServiceRecordSteps extends RecordSteps {
 
         // Shared across runs and pipelines; deleting it removes configurations other runs rely on
         if (SHARED_CONFIGURATION_KIND.equals(testIndex.getKind())) {
-            SharedConfigurationIndexValidator.ensureValid(
-                    testIndex.getKind(),
-                    testIndex.getIndex(),
-                    schemaClient,
-                    elasticClient,
-                    indexerClient);
+            SharedConfigurationIndexValidator.ensureValid(testIndex.getKind(), schemaClient);
             return;
         }
 

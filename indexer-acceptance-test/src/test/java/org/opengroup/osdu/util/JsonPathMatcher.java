@@ -26,7 +26,7 @@ import java.util.Map;
  *
  * <p>Supports flattened field names (where a single key like
  * {@code "data.Configurations.Paths.ValueExtraction.RelatedConditionMatches"} appears as a
- * map key rather than nested maps), which is how Elasticsearch stores certain properties.
+ * map key rather than nested maps), which is how some indexed properties are stored.
  */
 public class JsonPathMatcher {
 

@@ -50,7 +50,7 @@ public class ElasticAliasUtil {
                 builder.name(name));
             GetAliasResponse response = client.indices().getAlias(request);
 
-            for (IndexAliases indexAliases : response.result().values()) {
+            for (IndexAliases indexAliases : response.aliases().values()) {
                 if (indexAliases.aliases().containsKey(name)) {
                     return true;
                 }
@@ -76,7 +76,7 @@ public class ElasticAliasUtil {
                 builder.name(alias));
             GetAliasResponse response = client.indices().getAlias(request);
 
-            for (Map.Entry<String, IndexAliases> entry : response.result().entrySet()) {
+            for (Map.Entry<String, IndexAliases> entry : response.aliases().entrySet()) {
                 physicalIndexes.add(entry.getKey());
             }
         } catch (ElasticsearchException e) {

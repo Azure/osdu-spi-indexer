@@ -46,6 +46,7 @@ import org.opengroup.osdu.core.common.model.http.AppException;
 import org.opengroup.osdu.core.common.model.search.IndexInfo;
 import org.opengroup.osdu.core.common.search.ElasticIndexNameResolver;
 import org.opengroup.osdu.indexer.cache.partitionsafe.IndexCache;
+import org.opengroup.osdu.indexer.service.exception.ElasticsearchMappingException;
 import org.opengroup.osdu.indexer.util.CustomIndexAnalyzerSetting;
 import org.opengroup.osdu.indexer.util.ElasticAliasUtil;
 import org.opengroup.osdu.indexer.util.RequestScopedElasticsearchClient;
@@ -301,7 +302,7 @@ public class IndicesServiceTest {
         doReturn(indicesClient).when(restHighLevelClient).indices();
         doReturn(deleteIndexResponse).when(indicesClient).delete(any(DeleteIndexRequest.class));
         doReturn(getIndexResponse).when(indicesClient).get(any(GetIndexRequest.class));
-        doReturn(indices).when(getIndexResponse).result();
+        doReturn(indices).when(getIndexResponse).indices();
         boolean response = this.sut.deleteIndex("anyIndex");
         assertTrue(response);
     }
@@ -315,7 +316,7 @@ public class IndicesServiceTest {
         doReturn(indicesClient).when(restHighLevelClient).indices();
         doReturn(deleteIndexResponse).when(indicesClient).delete(any(DeleteIndexRequest.class));
         doReturn(getIndexResponse).when(indicesClient).get(any(GetIndexRequest.class));
-        doReturn(indices).when(getIndexResponse).result();
+        doReturn(indices).when(getIndexResponse).indices();
         boolean response = this.sut.deleteIndex(restHighLevelClient, "anyIndex");
         assertTrue(response);
     }
@@ -335,7 +336,7 @@ public class IndicesServiceTest {
         IndexState state = IndexState.of(builder -> builder.aliases("logical-index", alias -> alias));
         when(restHighLevelClient.indices()).thenReturn(indicesClient);
         when(indicesClient.get(any(GetIndexRequest.class))).thenReturn(GetIndexResponse.of(builder ->
-            builder.result("logical-index-r1", state).result("logical-index-r2", state)));
+            builder.indices("logical-index-r1", state).indices("logical-index-r2", state)));
         String[] deletedIndex = new String[1];
         when(indicesClient.delete(any(DeleteIndexRequest.class))).thenAnswer(invocation -> {
             if (deletedIndex[0] != null) {
@@ -353,6 +354,65 @@ public class IndicesServiceTest {
         verify(indicesExistCache, atLeastOnce()).delete("metaAttributeMappingSynced-logical-index");
     }
 
+    @Test
+    public void create_legacyIndexWithoutAlias_isKeptAndNoPhysicalIndexOrAliasIsCreated() throws Exception {
+        String index = "legacy-index";
+        BooleanResponse existsResponse = mock(BooleanResponse.class);
+        when(existsResponse.value()).thenReturn(true);
+        when(indicesClient.exists(any(ExistsRequest.class))).thenReturn(existsResponse);
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+
+        assertTrue(sut.createIndex(restHighLevelClient, index, null, new HashMap<>()));
+
+        // isIndexExist checks the logical name directly via indices().exists(), which matches both
+        // a legacy non-aliased physical index and an existing alias without probing -r1 or alias APIs
+        ArgumentCaptor<ExistsRequest> existsCaptor = ArgumentCaptor.forClass(ExistsRequest.class);
+        verify(indicesClient, times(1)).exists(existsCaptor.capture());
+        assertEquals(List.of(index), existsCaptor.getValue().index());
+        verify(indicesExistCache).put(index, true);
+
+        // an index that predates the alias architecture must keep serving under its own name
+        verify(indicesClient, never()).create(any(CreateIndexRequest.class));
+        verify(aliasUtil, never()).createAlias(any(), anyString(), anyString());
+        verify(aliasUtil, never()).getPhysicalIndexNameForCreation(anyString());
+        verify(indexAliasService, never()).createIndexAlias(any(), any());
+    }
+
+    @Test
+    public void delete_alias_deletesOnlyTheBackingPhysicalIndex() throws Exception {
+        IndexState state = IndexState.of(builder -> builder.aliases("logical-index", alias -> alias));
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.get(any(GetIndexRequest.class))).thenReturn(
+            GetIndexResponse.of(builder -> builder.indices("logical-index-r1", state)));
+        when(indicesClient.delete(any(DeleteIndexRequest.class))).thenReturn(
+            DeleteIndexResponse.of(builder -> builder.acknowledged(true)));
+
+        assertTrue(sut.deleteIndex(restHighLevelClient, "logical-index"));
+
+        ArgumentCaptor<DeleteIndexRequest> deleted = ArgumentCaptor.forClass(DeleteIndexRequest.class);
+        verify(indicesClient, times(1)).delete(deleted.capture());
+        // deleting through the alias name must remove the physical index it points to, nothing else
+        assertEquals(List.of("logical-index-r1"), deleted.getValue().index());
+    }
+
+    @Test
+    public void delete_legacyIndexWithoutAlias_deletesItByItsOwnNameAndInvalidatesCaches() throws Exception {
+        IndexState state = IndexState.of(builder -> builder);
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.get(any(GetIndexRequest.class))).thenReturn(
+            GetIndexResponse.of(builder -> builder.indices("legacy-index", state)));
+        when(indicesClient.delete(any(DeleteIndexRequest.class))).thenReturn(
+            DeleteIndexResponse.of(builder -> builder.acknowledged(true)));
+
+        assertTrue(sut.deleteIndex(restHighLevelClient, "legacy-index"));
+
+        ArgumentCaptor<DeleteIndexRequest> deleted = ArgumentCaptor.forClass(DeleteIndexRequest.class);
+        verify(indicesClient, times(1)).delete(deleted.capture());
+        assertEquals(List.of("legacy-index"), deleted.getValue().index());
+        verify(indicesExistCache, atLeastOnce()).delete("legacy-index");
+        verify(indicesExistCache, atLeastOnce()).delete("metaAttributeMappingSynced-legacy-index");
+    }
+
     private void assertDeletionInvalidatesCaches(String requestedIndex) throws Exception {
         String physicalIndex = "logical-index-r1";
         IndexState state = IndexState.of(builder -> builder
@@ -360,7 +420,7 @@ public class IndicesServiceTest {
             .aliases("kind-alias", alias -> alias));
         when(restHighLevelClient.indices()).thenReturn(indicesClient);
         when(indicesClient.get(any(GetIndexRequest.class))).thenReturn(
-            GetIndexResponse.of(builder -> builder.result(physicalIndex, state)));
+            GetIndexResponse.of(builder -> builder.indices(physicalIndex, state)));
         when(indicesClient.delete(any(DeleteIndexRequest.class))).thenReturn(
             DeleteIndexResponse.of(builder -> builder.acknowledged(true)));
 
@@ -382,7 +442,7 @@ public class IndicesServiceTest {
         doReturn(indicesClient).when(restHighLevelClient).indices();
         doReturn(deleteIndexResponse).when(indicesClient).delete(any(DeleteIndexRequest.class));
         doReturn(getIndexResponse).when(indicesClient).get(any(GetIndexRequest.class));
-        doReturn(indices).when(getIndexResponse).result();
+        doReturn(indices).when(getIndexResponse).indices();
 
         try {
             this.sut.deleteIndex("anyIndex");
@@ -412,7 +472,7 @@ public class IndicesServiceTest {
         doReturn(indicesClient).when(restHighLevelClient).indices();
         doThrow(exception).when(indicesClient).delete(any(DeleteIndexRequest.class));
         doReturn(getIndexResponse).when(indicesClient).get(any(GetIndexRequest.class));
-        doReturn(indices).when(getIndexResponse).result();
+        doReturn(indices).when(getIndexResponse).indices();
 
         try {
             this.sut.deleteIndex("anyIndex");
@@ -655,6 +715,130 @@ public class IndicesServiceTest {
         verify(indicesExistCache).delete(index);
         verify(indicesExistCache).delete("metaAttributeMappingSynced-" + index);
         verify(indicesExistCache).delete("metaCollaborationAttributeMappingSynced-" + index);
+    }
+
+    @Test
+    public void create_existingElasticIndex_mergesMappingExcludingBagOfWords() throws Exception {
+        String index = "common-welldb-wellbore-1.2.0";
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(true));
+        when(indicesClient.putMapping(any(PutMappingRequest.class)))
+            .thenReturn(PutMappingResponse.of(b -> b.acknowledged(true)));
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("bagOfWords", Map.of("type", "text"));
+        props.put("data", Map.of("properties", Map.of("WellboreName", Map.of("type", "text"))));
+        Map<String, Object> mapping = new HashMap<>();
+        mapping.put("dynamic", false);
+        mapping.put("properties", props);
+
+        assertTrue(sut.createIndex(restHighLevelClient, index, null, mapping));
+
+        ArgumentCaptor<PutMappingRequest> captor = ArgumentCaptor.forClass(PutMappingRequest.class);
+        verify(indicesClient).putMapping(captor.capture());
+        assertEquals(List.of(index), captor.getValue().index());
+        assertFalse(captor.getValue().properties().containsKey("bagOfWords"));
+        assertTrue(captor.getValue().properties().containsKey("data"));
+        // Caller's mapping map must not be mutated
+        assertTrue(props.containsKey("bagOfWords"));
+        verify(indicesClient, never()).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
+    public void create_existingElasticIndex_recreatesIndex_whenCachedIndexReturns404OnMerge() throws Exception {
+        String index = "common-welldb-wellbore-1.2.0";
+        when(indicesExistCache.get(index)).thenReturn(true, false);
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(false));
+        ElasticsearchException notFound = new ElasticsearchException("putMapping",
+            ErrorResponse.of(er -> er.status(HttpStatus.SC_NOT_FOUND)
+                .error(ErrorCause.of(ec -> ec.type("index_not_found_exception").reason("no such index")))));
+        when(indicesClient.putMapping(any(PutMappingRequest.class))).thenThrow(notFound);
+        when(indicesClient.create(any(CreateIndexRequest.class)))
+            .thenReturn(CreateIndexResponse.of(b -> b.index(index + "-r1").acknowledged(true).shardsAcknowledged(true)));
+        when(aliasUtil.createAlias(restHighLevelClient, index, index + "-r1")).thenReturn(true);
+        when(customIndexAnalyzerSetting.isEnabled()).thenReturn(false);
+
+        Map<String, Object> mapping = Map.of(
+            "dynamic", false,
+            "properties", Map.of("data", Map.of("properties", Map.of("WellboreName", Map.of("type", "text")))));
+
+        assertTrue(sut.createIndex(restHighLevelClient, index, null, mapping));
+
+        verify(indicesExistCache).delete(index);
+        verify(indicesClient).create(any(CreateIndexRequest.class));
+        verify(aliasUtil).createAlias(restHighLevelClient, index, index + "-r1");
+    }
+
+    @Test
+    public void create_elasticIndex_mergesMapping_whenConcurrentCreateThrowsResourceAlreadyExists() throws Exception {
+        String index = "common-welldb-wellbore-1.2.0";
+        String physicalIndex = index + "-r1";
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(false));
+        ElasticsearchException alreadyExists = new ElasticsearchException("create",
+            ErrorResponse.of(er -> er.status(HttpStatus.SC_BAD_REQUEST)
+                .error(ErrorCause.of(ec -> ec.type("resource_already_exists_exception").reason("already exists")))));
+        when(indicesClient.create(any(CreateIndexRequest.class))).thenThrow(alreadyExists);
+        when(aliasUtil.createAlias(restHighLevelClient, index, physicalIndex)).thenReturn(true);
+        when(indicesClient.putMapping(any(PutMappingRequest.class)))
+            .thenReturn(PutMappingResponse.of(b -> b.acknowledged(true)));
+        when(customIndexAnalyzerSetting.isEnabled()).thenReturn(false);
+
+        Map<String, Object> mapping = Map.of(
+            "dynamic", false,
+            "properties", Map.of(
+                "bagOfWords", Map.of("type", "text"),
+                "data", Map.of("properties", Map.of("WellboreName", Map.of("type", "text")))));
+
+        assertTrue(sut.createIndex(restHighLevelClient, index, null, mapping));
+
+        ArgumentCaptor<PutMappingRequest> captor = ArgumentCaptor.forClass(PutMappingRequest.class);
+        verify(indicesClient).putMapping(captor.capture());
+        assertEquals(List.of(physicalIndex), captor.getValue().index());
+        assertFalse(captor.getValue().properties().containsKey("bagOfWords"));
+        assertTrue(captor.getValue().properties().containsKey("data"));
+    }
+
+    @Test
+    public void create_elasticIndex_throwsElasticsearchMappingException_whenMergeFailsWithBadRequest() throws Exception {
+        String index = "common-welldb-wellbore-1.2.0";
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(true));
+        ElasticsearchException conflict = new ElasticsearchException("putMapping",
+            ErrorResponse.of(er -> er.status(HttpStatus.SC_BAD_REQUEST)
+                .error(ErrorCause.of(ec -> ec.type("illegal_argument_exception").reason("mapper conflict")))));
+        when(indicesClient.putMapping(any(PutMappingRequest.class))).thenThrow(conflict);
+
+        Map<String, Object> mapping = Map.of(
+            "dynamic", false,
+            "properties", Map.of("data", Map.of("properties", Map.of("WellboreName", Map.of("type", "text")))));
+
+        ElasticsearchMappingException thrown = assertThrows(ElasticsearchMappingException.class,
+            () -> sut.createIndex(restHighLevelClient, index, null, mapping));
+        assertEquals(Integer.valueOf(HttpStatus.SC_BAD_REQUEST), thrown.getStatus());
+    }
+
+    @Test
+    public void create_elasticIndex_returnsFalse_whenPhysicalIndexDeletedBeforeMerge() throws Exception {
+        String index = "common-welldb-wellbore-1.2.0";
+        String physicalIndex = index + "-r1";
+        when(restHighLevelClient.indices()).thenReturn(indicesClient);
+        when(indicesClient.exists(any(ExistsRequest.class)))
+            .thenReturn(new BooleanResponse(false), new BooleanResponse(true));
+        when(aliasUtil.createAlias(restHighLevelClient, index, physicalIndex)).thenReturn(true);
+        ElasticsearchException notFound = new ElasticsearchException("putMapping",
+            ErrorResponse.of(er -> er.status(HttpStatus.SC_NOT_FOUND)
+                .error(ErrorCause.of(ec -> ec.type("index_not_found_exception").reason("no such index")))));
+        when(indicesClient.putMapping(any(PutMappingRequest.class))).thenThrow(notFound);
+
+        Map<String, Object> mapping = Map.of(
+            "dynamic", false,
+            "properties", Map.of("data", Map.of("properties", Map.of("WellboreName", Map.of("type", "text")))));
+
+        assertFalse(sut.createIndex(restHighLevelClient, index, null, mapping));
+        verify(indicesExistCache).delete(index);
+        verify(indicesExistCache).delete(physicalIndex);
     }
 
 }

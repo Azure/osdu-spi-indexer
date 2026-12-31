@@ -143,7 +143,7 @@ public class RecordIndexerApi {
      * In-process entry point for message subscribers that already run with the service account.
      * Skips the HTTP endpoint authorization check, which would cost an Entitlements call per message.
      */
-    public ResponseEntity<?> processSchemaChangedMessages(SchemaChangedMessages schemaChangedMessage) throws IOException {
+    public ResponseEntity<Void> processSchemaChangedMessages(SchemaChangedMessages schemaChangedMessage) throws IOException {
         if (schemaChangedMessage == null) {
             log.warning("schema change messages is null");
             throw new AppException(org.apache.http.HttpStatus.SC_BAD_REQUEST, "Invalid request",
@@ -161,10 +161,10 @@ public class RecordIndexerApi {
 
             if (schemaInfos.size() == 0) {
                 log.warning("none of schema-change message can be deserialized");
-                return new ResponseEntity(org.springframework.http.HttpStatus.OK);
+                return new ResponseEntity<>(org.springframework.http.HttpStatus.OK);
             }
             this.eventsProcessingService.processSchemaMessages(schemaInfos);
-            return new ResponseEntity(HttpStatus.OK);
+            return new ResponseEntity<>(HttpStatus.OK);
         } catch (JsonParseException e) {
             throw new AppException(org.apache.http.HttpStatus.SC_BAD_REQUEST, "Request payload parsing error", "Unable to parse request payload.", e);
         }
