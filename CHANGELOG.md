@@ -1,5 +1,48 @@
 # Changelog
 
+## [2.0.1](https://github.com/Azure/osdu-spi-indexer/compare/v2.0.0...v2.0.1) (2027-01-01)
+
+
+### 🐛 Bug Fixes
+
+* **deps:** Update security dependency updates ([4d047fe](https://github.com/Azure/osdu-spi-indexer/commit/4d047fe370f8d4f25629d575076ab2956a26bcc3))
+* **deps:** Update security dependency updates ([026e9e4](https://github.com/Azure/osdu-spi-indexer/commit/026e9e45d6858b82ac7e37954ab93465d21dea60))
+* Sync upstream changes from 4d047fe3 ([d872230](https://github.com/Azure/osdu-spi-indexer/commit/d872230e7fcdfbf9ed973be4cc2e5ee6f222771f))
+* Sync upstream changes from 4d5b35df ([569473b](https://github.com/Azure/osdu-spi-indexer/commit/569473b67376c8b73f2315277365ac0acb382932))
+
+
+### 🔧 Miscellaneous
+
+* Generate filtered upstream tree ([3adfa9b](https://github.com/Azure/osdu-spi-indexer/commit/3adfa9b440d92e65160467643e48fb6192a2b331))
+* Generate filtered upstream tree ([a2a343e](https://github.com/Azure/osdu-spi-indexer/commit/a2a343ee2b59679ecf7ebe44a2c9c5e2ae407758))
+* **notice:** Refresh NOTICE from Component Governance ([3a0a259](https://github.com/Azure/osdu-spi-indexer/commit/3a0a2598931b3089e128edd10abec41f1b7b50c7))
+* **notice:** Refresh NOTICE from Component Governance ([acfb315](https://github.com/Azure/osdu-spi-indexer/commit/acfb315dd09569c00bda9c1e02d4276dd31e8343))
+* Sync template updates ([e41cd09](https://github.com/Azure/osdu-spi-indexer/commit/e41cd0995b7ac06affc3d49958c037a9204ad98f))
+* Sync template updates ([12a9ace](https://github.com/Azure/osdu-spi-indexer/commit/12a9ace141a34313289bb7cc6dd6c5de75913a24))
+* Sync template updates ([288353f](https://github.com/Azure/osdu-spi-indexer/commit/288353f88e02391921f35435dc7fbb7a73727028))
+* Sync template updates ([f9973f8](https://github.com/Azure/osdu-spi-indexer/commit/f9973f877156f8b83c3248b028305dab7ece0451))
+* **template-sync:** Sync template updates (updated 2026-12-13) ([829bfc9](https://github.com/Azure/osdu-spi-indexer/commit/829bfc9296ee2dbb8d3574fad7f16d0bbd3d5e1f))
+* **template-sync:** Sync template updates (updated 2026-12-18) ([4c93707](https://github.com/Azure/osdu-spi-indexer/commit/4c9370739b56ef4421e0929ad99a9431a154f202))
+* **template-sync:** Sync template updates (updated 2026-12-21) ([c41da5e](https://github.com/Azure/osdu-spi-indexer/commit/c41da5e6e9ac81a10606f367b2e23220d33231fc))
+* **template-sync:** Sync template updates (updated 2026-12-29) ([ad769dc](https://github.com/Azure/osdu-spi-indexer/commit/ad769dce9f760c2bcacfa91d63e068561a0be1a6))
+
+
+### ♻️ Code Refactoring
+
+* **sonar:** Resolve 4 new-code High maintainability findings in indexer-core ([c31a008](https://github.com/Azure/osdu-spi-indexer/commit/c31a0083c79f7d2c88458c6e03db176ce378468a))
+
+
+### 🧪 Tests
+
+* **sonar:** Cover handler-method and argument validation in GlobalExceptionMapperCoreTest ([e373e6f](https://github.com/Azure/osdu-spi-indexer/commit/e373e6f75e573bdbf94bb37a0d7cd9de2376550d))
+* **sonar:** Use real MethodParameter in GlobalExceptionMapperCoreTest ([2b34fc7](https://github.com/Azure/osdu-spi-indexer/commit/2b34fc7a93b5f9a1cc2ee0a5f73384f1105ca566))
+
+
+### ⚙️ Continuous Integration
+
+* **sonar:** Enforce SonarCloud quality gate on merge requests ([3766aac](https://github.com/Azure/osdu-spi-indexer/commit/3766aac0541e04efccadb6e33cf162aecd0fa05d))
+* **sonar:** Enforce SonarCloud quality gate on merge requests ([8f9eaf3](https://github.com/Azure/osdu-spi-indexer/commit/8f9eaf33abae8e9af38b27fe5a700e008b067f15))
+
 ## [2.0.0](https://github.com/Azure/osdu-spi-indexer/compare/v1.4.0...v2.0.0) (2026-12-01)
 
 
